@@ -51,6 +51,52 @@ Fix the `code_dir` key in `invoke.yaml` if it still says `code: code` — it sho
 
 ---
 
+### Step 2b — Tooling choices
+
+Ask the user to choose a **linter** and a **test framework**. Present the options clearly; both are optional.
+
+**Linter options:**
+- `ruff` (recommended) — fast, modern, configured in `pyproject.toml`
+- `flake8` — classic, configured in `setup.cfg`
+- none
+
+**Test framework options:**
+- `pytest` (recommended)
+- none
+
+**If ruff chosen:**
+- Add `ruff` to the project dependencies
+- Add to `pyproject.toml`:
+  ```toml
+  [tool.ruff]
+  line-length = 100
+
+  [tool.ruff.lint]
+  select = ["E", "F", "W", "I"]
+  ```
+
+**If flake8 chosen:**
+- Add `flake8` to the project dependencies
+- Create `setup.cfg`:
+  ```ini
+  [flake8]
+  max-line-length = 100
+  ```
+
+**If pytest chosen:**
+- Add `pytest` to the project dependencies
+- Create `tests/__init__.py` (empty)
+- Create `tests/test_smoke.py` with a stub:
+  ```python
+  def test_placeholder():
+      """Replace with real unit tests for analysis/ functions."""
+      pass
+  ```
+
+The README and CLAUDE.md updates in Step 7 should include the linter command and `pytest` invocation if applicable.
+
+---
+
 ### Step 3 — Clean template artifacts
 
 Remove the demo code that ships with the template:
