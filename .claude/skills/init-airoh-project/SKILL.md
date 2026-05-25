@@ -129,7 +129,7 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 - "What data sources does this project need?" (name, URL or description, destination path in `source_data/`)
 - For each source, whether it is a direct URL download or requires manual steps.
 
-**Implement fetch tasks** using `download_data` from airoh (see `references/airoh_api.md`):
+**Implement fetch tasks** using `download_data` from airoh (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
 - For each URL-based source, add an entry under `files:` in `invoke.yaml` and call `download_data(c, "name")` from the `fetch` task.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
@@ -147,7 +147,7 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 **Implement one invoke task per step:**
 
 For each step:
-- If it is a Python script that processes independent "chunks" (subjects, sessions, runs, files, conditions), use the **chunk-processing pattern** (see `references/airoh_api.md`). Name the chunk concept after the actual unit (subject, file, condition, etc.).
+- If it is a Python script that processes independent "chunks" (subjects, sessions, runs, files, conditions), use the **chunk-processing pattern** (see `.claude/skills/init-airoh-project/references/airoh_api.md`). Name the chunk concept after the actual unit (subject, file, condition, etc.).
   - Default: process all chunks, skipping those whose output already exists.
   - Accepts a comma-separated parameter to restrict to specific chunks (e.g., `subjects=None`).
   - Accepts a `smoke=False` parameter; when `True`, process only the first chunk.

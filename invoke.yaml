@@ -1,7 +1,7 @@
 # invoke.yaml
 
 # Code folder
-code_dir: code
+code_dir: analysis
 
 # Notebooks folders
 notebooks_dir: notebooks
