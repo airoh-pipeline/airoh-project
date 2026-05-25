@@ -9,7 +9,7 @@ description: This skill should be used when initializing a new reproducible anal
 
 Wire up the `airoh-mini` template into a working, reproducible analysis pipeline. Walk the user through project metadata, package manager choice, fetch/run/clean task implementation, documentation updates, and a final smoke test. Work incrementally — check for existing scripts and notebooks first, ask only what's needed, and produce placeholder stubs when work is deferred.
 
-Read `references/airoh_api.md` before writing any code.
+Read `.claude/skills/init-airoh-project/references/airoh_api.md` before writing any code.
 
 ---
 
