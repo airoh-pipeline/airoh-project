@@ -9,7 +9,7 @@ description: This skill should be used when initializing a new reproducible anal
 
 Wire up the `airoh-mini` template into a working, reproducible analysis pipeline. Walk the user through project metadata, package manager choice, fetch/run/clean task implementation, documentation updates, and a final smoke test. Work incrementally — check for existing scripts and notebooks first, ask only what's needed, and produce placeholder stubs when work is deferred.
 
-Read `references/airoh_api.md` before writing any code.
+Read `.claude/skills/init-airoh-project/references/airoh_api.md` before writing any code.
 
 ---
 
@@ -51,6 +51,52 @@ Fix the `code_dir` key in `invoke.yaml` if it still says `code: code` — it sho
 
 ---
 
+### Step 2b — Tooling choices
+
+Ask the user to choose a **linter** and a **test framework**. Present the options clearly; both are optional.
+
+**Linter options:**
+- `ruff` (recommended) — fast, modern, configured in `pyproject.toml`
+- `flake8` — classic, configured in `setup.cfg`
+- none
+
+**Test framework options:**
+- `pytest` (recommended)
+- none
+
+**If ruff chosen:**
+- Add `ruff` to the project dependencies
+- Add to `pyproject.toml`:
+  ```toml
+  [tool.ruff]
+  line-length = 100
+
+  [tool.ruff.lint]
+  select = ["E", "F", "W", "I"]
+  ```
+
+**If flake8 chosen:**
+- Add `flake8` to the project dependencies
+- Create `setup.cfg`:
+  ```ini
+  [flake8]
+  max-line-length = 100
+  ```
+
+**If pytest chosen:**
+- Add `pytest` to the project dependencies
+- Create `tests/__init__.py` (empty)
+- Create `tests/test_smoke.py` with a stub:
+  ```python
+  def test_placeholder():
+      """Replace with real unit tests for analysis/ functions."""
+      pass
+  ```
+
+The README and CLAUDE.md updates in Step 7 should include the linter command and `pytest` invocation if applicable.
+
+---
+
 ### Step 3 — Clean template artifacts
 
 Remove the demo code that ships with the template:
@@ -83,7 +129,7 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 - "What data sources does this project need?" (name, URL or description, destination path in `source_data/`)
 - For each source, whether it is a direct URL download or requires manual steps.
 
-**Implement fetch tasks** using `download_data` from airoh (see `references/airoh_api.md`):
+**Implement fetch tasks** using `download_data` from airoh (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
 - For each URL-based source, add an entry under `files:` in `invoke.yaml` and call `download_data(c, "name")` from the `fetch` task.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
@@ -101,7 +147,7 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 **Implement one invoke task per step:**
 
 For each step:
-- If it is a Python script that processes independent "chunks" (subjects, sessions, runs, files, conditions), use the **chunk-processing pattern** (see `references/airoh_api.md`). Name the chunk concept after the actual unit (subject, file, condition, etc.).
+- If it is a Python script that processes independent "chunks" (subjects, sessions, runs, files, conditions), use the **chunk-processing pattern** (see `.claude/skills/init-airoh-project/references/airoh_api.md`). Name the chunk concept after the actual unit (subject, file, condition, etc.).
   - Default: process all chunks, skipping those whose output already exists.
   - Accepts a comma-separated parameter to restrict to specific chunks (e.g., `subjects=None`).
   - Accepts a `smoke=False` parameter; when `True`, process only the first chunk.
