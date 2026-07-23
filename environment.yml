@@ -7,7 +7,7 @@ dependencies:
   - invoke
   - pip
   - pip:
-      - airoh
+      - airoh>=0.3.2
       - jupyter>=1.0
       - nbconvert>=7.0
       - matplotlib>=3.5

@@ -1,29 +1,75 @@
-# Airoh Utils API Reference
+# Airoh API Reference
 
-## download_data(c, name)
+Acquisition tasks (`fetch_data`, `download_data`, `ensure_submodule`) live in
+`airoh.acquisition`. General utilities (`clean_folder`, `run_notebooks`,
+`ensure_dir_exist`) live in `airoh.utils`.
 
-Downloads a file configured in `invoke.yaml` under `files:`.
+## fetch_data(c, name, source=None, copy=False)
+
+The preferred way to make a data asset available. For each entry in `files:` it
+either **downloads** from the entry's `url` (default) or **symlinks** to
+already-present data when a source path is given — avoiding a re-download of data
+that already lives on disk. Prefer this over the lower-level `download_data`.
 
 **invoke.yaml entry:**
 ```yaml
 files:
   dataset_name:
-    url: https://example.com/data.csv
+    url: https://example.com/data.csv        # download source (optional if `source` given)
     output_file: source_data/data.csv
+    # source: /path/to/existing/data.csv      # symlink instead of downloading (optional)
 ```
 
 **tasks.py call:**
 ```python
-from airoh.utils import download_data
+from airoh.acquisition import fetch_data
 
-@task
-def fetch(c):
-    download_data(c, "dataset_name")
-    download_data(c, "other_file")
+@task(help={
+    "source": "Path to already-present data to symlink instead of downloading.",
+    "copy": "Copy the source data instead of symlinking it.",
+})
+def fetch(c, source=None, copy=False):
+    fetch_data(c, "dataset_name", source=source, copy=copy)
+    fetch_data(c, "other_file")
+```
+
+- Source resolution: `--source` flag → the entry's `source:` key → the entry's `url`.
+- Symlinks handle both files and whole directories.
+- Idempotent: a link already pointing at the source is left untouched; a real
+  file at `output_file` is never clobbered.
+
+**Usage:**
+```bash
+invoke fetch                              # download
+invoke fetch --source /data/existing.csv  # symlink to existing data
+invoke fetch --source /data/existing.csv --copy   # real copy instead
+```
+
+## download_data(c, name)
+
+Lower-level primitive used by `fetch_data`: downloads a file from the entry's
+`url` only (no symlink option). Reach for `fetch_data` unless you specifically
+want URL-only behavior.
+
+```python
+from airoh.acquisition import download_data
+
+download_data(c, "dataset_name")
 ```
 
 - Skips if the output file already exists and is non-empty (idempotent)
 - Uses a `.part` temp file for atomic writes
+
+## ensure_submodule(c, path, recursive=True)
+
+Initializes or updates a git submodule at `path` (a common way to bring in an
+external dataset tracked as a submodule). Also in `airoh.acquisition`.
+
+```python
+from airoh.acquisition import ensure_submodule
+
+ensure_submodule(c, "source_data/my-dataset")
+```
 
 ## clean_folder(c, name, pattern=None)
 

@@ -1,4 +1,4 @@
-airoh
+airoh>=0.3.2
 invoke
 requests
 jupyter>=1.0

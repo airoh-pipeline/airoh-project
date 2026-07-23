@@ -55,6 +55,27 @@ invoke fetch
 
 Downloads the configured file(s) listed under `files:` in `invoke.yaml`.
 
+Already have the data on disk? Point `fetch` at it and it creates a **symlink** instead of downloading:
+
+```bash
+invoke fetch --source /path/to/existing/data   # symlink to existing data
+invoke fetch --source /path/to/existing/data --copy  # make a real copy instead
+```
+
+You can also set a per-asset `source:` under `files:` in `invoke.yaml` to make this the default for that asset. Files *and* whole directories are supported, and the operation is idempotent.
+
+Want to see it work? This little walkthrough stands in a `/tmp` copy for a dataset that already lives on your disk:
+
+```bash
+invoke fetch                                  # downloads the tsv
+cp source_data/*.tsv /tmp/shared_papers.tsv   # pretend it's a shared dataset
+rm source_data/*.tsv                          # clear the local copy
+invoke fetch --source /tmp/shared_papers.tsv  # symlinks instead of downloading
+ls -l source_data/                            # -> /tmp/shared_papers.tsv
+```
+
+The `rm` step matters: `fetch` will never overwrite a real file sitting at the destination, and asks you to `invoke clean` first. Only a symlink gets repointed. And running that last command a second time changes nothing — `fetch` notices the link already points where you asked, and moves on.
+
 ---
 
 ### **Step 3**: Run the full pipeline
@@ -96,7 +117,7 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 
 | Task             | Description                                              |
 | ---------------- | -------------------------------------------------------- |
-| `fetch`          | Downloads source data configured in `invoke.yaml`        |
+| `fetch`          | Gets source data: downloads from `invoke.yaml`, or symlinks existing data via `--source` |
 | `run`            | Runs the full pipeline (all `run-{name}` steps in order) |
 | `run-{name}`     | Runs one analysis step; skips if outputs already exist   |
 | `run-notebooks`  | Executes notebooks and saves figures to `output_data/`   |

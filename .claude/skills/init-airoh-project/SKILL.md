@@ -127,10 +127,10 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 
 **Ask the user:**
 - "What data sources does this project need?" (name, URL or description, destination path in `source_data/`)
-- For each source, whether it is a direct URL download or requires manual steps.
+- For each source, whether it is a direct URL download, data already present on disk (symlink), or requires manual steps.
 
-**Implement fetch tasks** using `download_data` from airoh (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
-- For each URL-based source, add an entry under `files:` in `invoke.yaml` and call `download_data(c, "name")` from the `fetch` task.
+**Implement fetch tasks** using `fetch_data` from `airoh.acquisition` (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
+- For each source, add an entry under `files:` in `invoke.yaml` (with a `url` to download and/or a `source` to symlink) and call `fetch_data(c, "name", source=source, copy=copy)` from the `fetch` task. Expose `source`/`copy` params on `fetch` so users can point at existing data via `invoke fetch --source /path`.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
 

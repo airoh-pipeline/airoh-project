@@ -3,4 +3,6 @@ After `invoke fetch` is complete, expect the following content:
 
 📝 Note: tsv files are **ignored by Git** (see `.gitignore`), so data assets won't be tracked by default.
 
+📝 Note: assets here may be **symlinks** to data that already lives elsewhere on disk, rather than local copies — this happens when `invoke fetch` is run with `--source` (or a `source:` key is set in `invoke.yaml`).
+
 
