@@ -76,6 +76,8 @@ ls -l source_data/                            # -> /tmp/shared_papers.tsv
 
 The `rm` step matters: `fetch` will never overwrite a real file sitting at the destination, and asks you to `invoke clean` first. Only a symlink gets repointed. And running that last command a second time changes nothing — `fetch` notices the link already points where you asked, and moves on.
 
+Note that `--source` names one path for one data asset. This template has a single asset, so there's no ambiguity — but once your project has several, give each one its own `source:` under `files:` in `invoke.yaml` instead of reaching for the flag.
+
 ---
 
 ### **Step 3**: Run the full pipeline

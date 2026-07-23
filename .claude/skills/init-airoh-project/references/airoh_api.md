@@ -33,7 +33,7 @@ def fetch(c, source=None, copy=False):
     fetch_data(c, "other_file")
 ```
 
-- Source resolution: `--source` flag → the entry's `source:` key → the entry's `url`.
+- Source resolution: the `source` argument → the entry's `source:` key → the entry's `url`.
 - Symlinks handle both files and whole directories.
 - Idempotent: a link already pointing at the source is left untouched; a real
   file at `output_file` is never clobbered.
@@ -44,6 +44,33 @@ invoke fetch                              # download
 invoke fetch --source /data/existing.csv  # symlink to existing data
 invoke fetch --source /data/existing.csv --copy   # real copy instead
 ```
+
+**With more than one asset, use per-entry `source:` keys.** The `source`
+argument is a single path bound to the single asset named in the call — it is
+not a root directory that gets joined with each asset's filename. Passing one
+shared `--source` to several `fetch_data` calls links every asset to that same
+path, and does so silently: each call prints a success line and the task exits
+0, leaving several differently-named symlinks pointing at one file. Give each
+entry its own `source:` instead, and pass no `source` argument:
+
+```yaml
+files:
+  papers:
+    source: /data/shared/papers.tsv
+    output_file: source_data/papers.tsv
+  atlas:
+    source: /data/shared/atlas.nii.gz
+    output_file: source_data/atlas.nii.gz
+```
+
+```python
+def fetch(c):
+    fetch_data(c, "papers")
+    fetch_data(c, "atlas")
+```
+
+For a command-line override in a multi-asset project, add one named flag per
+asset (`--papers-source`) rather than a shared `--source`.
 
 ## download_data(c, name)
 

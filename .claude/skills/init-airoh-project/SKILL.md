@@ -130,7 +130,24 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 - For each source, whether it is a direct URL download, data already present on disk (symlink), or requires manual steps.
 
 **Implement fetch tasks** using `fetch_data` from `airoh.acquisition` (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
-- For each source, add an entry under `files:` in `invoke.yaml` (with a `url` to download and/or a `source` to symlink) and call `fetch_data(c, "name", source=source, copy=copy)` from the `fetch` task. Expose `source`/`copy` params on `fetch` so users can point at existing data via `invoke fetch --source /path`.
+- For each source, add an entry under `files:` in `invoke.yaml`, with a `url` to download and/or a `source` to symlink.
+- How `fetch` forwards `source` depends on how many assets the project has. `fetch_data`'s `source` argument is a single path bound to a single asset — it is not a root directory that gets combined with each asset's filename.
+  - **One asset:** expose `source`/`copy` params on `fetch` and forward them, so users can point at existing data via `invoke fetch --source /path`:
+
+    ```python
+    def fetch(c, source=None, copy=False):
+        fetch_data(c, "papers", source=source, copy=copy)
+    ```
+
+  - **Two or more assets:** do **not** forward one shared `source` param to every call. Every asset would be linked to that same path, and it fails silently — `fetch_data` only checks that the source exists, so it prints a success line per asset and exits 0, leaving several differently-named symlinks pointing at one file. Give each entry its own `source:` key in `invoke.yaml` and call `fetch_data(c, "name")` with no `source` argument. If a user needs a command-line override, add one named flag per asset rather than a shared one:
+
+    ```python
+    @task(help={"papers_source": "Override the path for the papers asset."})
+    def fetch(c, papers_source=None, copy=False):
+        fetch_data(c, "papers", source=papers_source, copy=copy)
+        fetch_data(c, "atlas")
+    ```
+
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
 

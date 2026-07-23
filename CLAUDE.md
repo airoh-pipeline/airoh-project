@@ -51,6 +51,8 @@ invoke --list             # Show all available tasks
 
 **Fetching data — download or symlink:** `fetch` wraps `airoh.acquisition.fetch_data`, which makes each asset in `files:` available in one of two ways: **download** from its `url` (default), or **symlink** to already-present data when a source path is given — via `invoke fetch --source /path` (add `--copy` for a real copy) or a per-asset `source:` key in `invoke.yaml`. This avoids re-downloading data that already lives on disk (a shared dataset, a sibling repo). Symlinks handle both files and whole directories, and the operation is idempotent. When wiring `fetch` for a new project, prefer `fetch_data` over the lower-level `download_data`.
 
+The `--source` flag is a single-asset convenience: it binds one path to the one asset named in the `fetch_data` call, and is not a root directory joined with each asset's filename. This template has a single asset (`papers`), so forwarding it is unambiguous. **A project with two or more assets must give each entry its own `source:` key in `invoke.yaml`** rather than forwarding one shared `--source` to every call — doing the latter links every asset to the same path and fails silently, printing a success line per asset and exiting 0.
+
 - `invoke.yaml` — all path and data config (`output_data_dir`, `source_data_dir`, `notebooks_dir`, `files:` for data assets — each with `output_file` plus `url` to download and/or `source` to symlink)
 - `tasks.py` — project-specific invoke tasks; imports reusable tasks from `airoh` (`airoh.acquisition` for data fetching, `airoh.utils` for general helpers)
 - `analysis/` — pure Python analysis logic, called by tasks in `tasks.py`
