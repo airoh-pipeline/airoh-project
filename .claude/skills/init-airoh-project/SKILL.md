@@ -127,10 +127,32 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 
 **Ask the user:**
 - "What data sources does this project need?" (name, URL or description, destination path in `source_data/`)
-- For each source, whether it is a direct URL download or requires manual steps.
+- For each source, whether it is a direct URL download, data already present on disk (symlink), or requires manual steps.
 
-**Implement fetch tasks** using `download_data` from airoh (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
-- For each URL-based source, add an entry under `files:` in `invoke.yaml` and call `download_data(c, "name")` from the `fetch` task.
+**Implement fetch tasks** using `fetch_data` from `airoh.acquisition` (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
+- For each source, add an entry under `files:` in `invoke.yaml`, with a `url` to download and/or a `source` to symlink.
+- Give each asset its own `fetch-{name}` task with a plain `--source`/`--copy`, and have the umbrella `fetch` call every `fetch-{name}`, routing a per-asset `--{name}-source` flag to the matching one. `fetch_data`'s `source` is a single path bound to a single asset — never a root directory combined with each asset's filename — which is exactly why each asset needs its own task and its own flag:
+
+  ```python
+  @task(help={"source": "Existing 'papers' data to link instead of downloading.",
+              "copy": "Copy instead of symlinking."})
+  def fetch_papers(c, source=None, copy=False):
+      fetch_data(c, "papers", source=source, copy=copy)
+
+  @task(help={"source": "Existing 'atlas' data to link instead of downloading.",
+              "copy": "Copy instead of symlinking."})
+  def fetch_atlas(c, source=None, copy=False):
+      fetch_data(c, "atlas", source=source, copy=copy)
+
+  @task(help={"papers_source": "Source path for the papers asset.",
+              "atlas_source":  "Source path for the atlas asset."})
+  def fetch(c, papers_source=None, atlas_source=None, copy=False):
+      fetch_papers(c, source=papers_source, copy=copy)
+      fetch_atlas(c, source=atlas_source, copy=copy)
+  ```
+
+  Never forward one shared `source` to several `fetch_data` calls: every asset would link to that same path, and it fails silently — `fetch_data` only checks that the source exists, so it prints a success line per asset and exits 0, leaving several differently-named symlinks pointing at one file. (For a single-asset project, `fetch` and `fetch_{name}` collapse into one task with a plain `--source`, as in the template.)
+- **Datalad datasets are not `--source` material.** `--source` symlinks or copies a plain file/folder and does not run `datalad get`, so a symlinked datalad dataset exposes only already-present content (un-fetched files are broken symlinks) and `--copy` raises on those un-fetched files. For a datalad dataset, use `get_data` from `airoh.datalad` with a `datasets:` entry in `invoke.yaml`; use `ensure_submodule` from `airoh.acquisition` for a plain git submodule.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
 

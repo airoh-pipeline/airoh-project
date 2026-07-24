@@ -1,13 +1,27 @@
 from pathlib import Path
 from invoke import task
 
-@task
-def fetch(c):
+@task(help={
+    "source": "Path to already-present 'papers' data to symlink instead of downloading.",
+    "copy": "Copy the source data instead of symlinking it.",
+})
+def fetch_papers(c, source=None, copy=False):
     """
-    Retrieve all data assets.
+    Retrieve the 'papers' asset (download, or symlink/copy existing data).
     """
-    from airoh.utils import download_data
-    download_data(c, "papers")
+    from airoh.acquisition import fetch_data
+    fetch_data(c, "papers", source=source, copy=copy)
+
+@task(help={
+    "papers_source": "Path to existing 'papers' data to symlink instead of downloading.",
+    "copy": "Copy source data instead of symlinking it.",
+})
+def fetch(c, papers_source=None, copy=False):
+    """
+    Retrieve all data assets. Each asset has its own fetch-{name} task; this
+    umbrella task routes a per-asset --{name}-source flag to the matching one.
+    """
+    fetch_papers(c, source=papers_source, copy=copy)
 
 @task
 def run_simulation(c):

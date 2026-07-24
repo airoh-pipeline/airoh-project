@@ -53,7 +53,33 @@ conda activate airoh_env
 invoke fetch
 ```
 
-Downloads the configured file(s) listed under `files:` in `invoke.yaml`.
+Downloads the configured file(s) listed under `files:` in `invoke.yaml`. Every asset also has its own `fetch-{name}` task (here, `fetch-papers`), and the umbrella `fetch` calls them all.
+
+Already have the data on disk? Point a fetch task at it and it creates a **symlink** instead of downloading. Each `fetch-{name}` takes a plain `--source`; the umbrella `fetch` routes a per-asset `--{name}-source` to the matching one:
+
+```bash
+invoke fetch-papers --source /path/to/existing/data   # symlink to existing data
+invoke fetch-papers --source /path/to/existing/data --copy  # make a real copy instead
+invoke fetch --papers-source /path/to/existing/data   # same, via the umbrella task
+```
+
+You can also set a per-asset `source:` under `files:` in `invoke.yaml` to make this the default for that asset. Files *and* whole directories are supported, and the operation is idempotent.
+
+Want to see it work? This little walkthrough stands in a `/tmp` copy for a dataset that already lives on your disk:
+
+```bash
+invoke fetch                                         # downloads the tsv
+cp source_data/*.tsv /tmp/shared_papers.tsv          # pretend it's a shared dataset
+rm source_data/*.tsv                                 # clear the local copy
+invoke fetch --papers-source /tmp/shared_papers.tsv  # symlinks instead of downloading
+ls -l source_data/                                   # -> /tmp/shared_papers.tsv
+```
+
+The `rm` step matters: fetch will never overwrite a real file sitting at the destination, and asks you to `invoke clean` first. Only a symlink gets repointed. And running that last command a second time changes nothing — fetch notices the link already points where you asked, and moves on.
+
+Each `--source` names one path for one asset — there's deliberately no single flag that points every asset at one place, since that only ever means "link them all to the same file." As you add assets, give each one its own `fetch-{name}` task and its own `--{name}-source` on the umbrella `fetch`.
+
+> **Datalad datasets are different.** `--source` symlinks or copies a plain file or folder; it does **not** run `datalad get`, so a symlinked datalad dataset exposes only whatever content is already present (un-fetched files show up as broken symlinks), and `--copy` errors on those un-fetched files. For a datalad dataset, use `airoh.datalad.get_data` with a `datasets:` entry in `invoke.yaml` instead.
 
 ---
 
@@ -96,7 +122,8 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 
 | Task             | Description                                              |
 | ---------------- | -------------------------------------------------------- |
-| `fetch`          | Downloads source data configured in `invoke.yaml`        |
+| `fetch`          | Gets all source data; routes a per-asset `--{name}-source` to each `fetch-{name}` |
+| `fetch-{name}`   | Gets one asset: downloads from `invoke.yaml`, or symlinks/copies existing data via `--source` |
 | `run`            | Runs the full pipeline (all `run-{name}` steps in order) |
 | `run-{name}`     | Runs one analysis step; skips if outputs already exist   |
 | `run-notebooks`  | Executes notebooks and saves figures to `output_data/`   |
