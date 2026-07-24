@@ -20,7 +20,7 @@ files:
     # source: /path/to/existing/data.csv      # symlink instead of downloading (optional)
 ```
 
-**tasks.py call:**
+**tasks.py call (single asset):**
 ```python
 from airoh.acquisition import fetch_data
 
@@ -30,7 +30,6 @@ from airoh.acquisition import fetch_data
 })
 def fetch(c, source=None, copy=False):
     fetch_data(c, "dataset_name", source=source, copy=copy)
-    fetch_data(c, "other_file")
 ```
 
 - Source resolution: the `source` argument → the entry's `source:` key → the entry's `url`.
@@ -45,32 +44,57 @@ invoke fetch --source /data/existing.csv  # symlink to existing data
 invoke fetch --source /data/existing.csv --copy   # real copy instead
 ```
 
-**With more than one asset, use per-entry `source:` keys.** The `source`
-argument is a single path bound to the single asset named in the call — it is
-not a root directory that gets joined with each asset's filename. Passing one
-shared `--source` to several `fetch_data` calls links every asset to that same
-path, and does so silently: each call prints a success line and the task exits
-0, leaving several differently-named symlinks pointing at one file. Give each
-entry its own `source:` instead, and pass no `source` argument:
+**One asset, one `--source`.** The `source` argument is a single path bound to
+the single asset named in the call — it is **not** a root directory that gets
+joined with each asset's filename. Passing one shared `--source` to several
+`fetch_data` calls links every asset to that same path, and does so silently:
+each call prints a success line and the task exits 0, leaving several
+differently-named symlinks pointing at one file.
+
+**With more than one asset, give each its own `fetch-{name}` task** and let the
+umbrella `fetch` route a per-asset `--{name}-source` flag to the matching one:
 
 ```yaml
 files:
   papers:
-    source: /data/shared/papers.tsv
+    url: https://example.com/papers.tsv
     output_file: source_data/papers.tsv
   atlas:
-    source: /data/shared/atlas.nii.gz
+    url: https://example.com/atlas.nii.gz
     output_file: source_data/atlas.nii.gz
 ```
 
 ```python
-def fetch(c):
-    fetch_data(c, "papers")
-    fetch_data(c, "atlas")
+@task(help={"source": "Existing 'papers' data to link instead of downloading."})
+def fetch_papers(c, source=None, copy=False):
+    fetch_data(c, "papers", source=source, copy=copy)
+
+@task(help={"source": "Existing 'atlas' data to link instead of downloading."})
+def fetch_atlas(c, source=None, copy=False):
+    fetch_data(c, "atlas", source=source, copy=copy)
+
+@task(help={"papers_source": "Source path for the papers asset.",
+            "atlas_source":  "Source path for the atlas asset."})
+def fetch(c, papers_source=None, atlas_source=None, copy=False):
+    fetch_papers(c, source=papers_source, copy=copy)
+    fetch_atlas(c, source=atlas_source, copy=copy)
 ```
 
-For a command-line override in a multi-asset project, add one named flag per
-asset (`--papers-source`) rather than a shared `--source`.
+```bash
+invoke fetch-papers --source /data/papers.tsv   # one asset
+invoke fetch --papers-source /data/papers.tsv --atlas-source /data/atlas.nii.gz
+```
+
+A per-asset `source:` key in `invoke.yaml` sets the default source for that
+asset without any command-line flag.
+
+**Datalad datasets need `datalad.get_data`, not `fetch_data --source`.**
+`--source` symlinks or copies a plain file/folder; it does not run `datalad
+get`. A symlinked datalad dataset resolves only content that is already present
+(un-fetched files are broken symlinks), and `--copy` raises on those un-fetched
+files. Use `get_data` from `airoh.datalad` with a `datasets:` entry in
+`invoke.yaml` for a datalad dataset, and `ensure_submodule` (below) for a plain
+git submodule.
 
 ## download_data(c, name)
 

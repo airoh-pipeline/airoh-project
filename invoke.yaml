@@ -18,7 +18,7 @@ output_data_dir: output_data
 #   - `url`    : download the file over HTTP into `output_file`
 #   - `source` : path to already-present data to symlink into `output_file`
 #                instead of downloading (a per-asset alternative to the
-#                `invoke fetch --source ...` flag)
+#                `invoke fetch-{name} --source ...` flag)
 files:
   papers:
     url: https://api.figshare.com/v2/file/download/9843721
