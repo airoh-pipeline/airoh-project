@@ -75,11 +75,11 @@ invoke fetch --papers-source /tmp/shared_papers.tsv  # symlinks instead of downl
 ls -l source_data/                                   # -> /tmp/shared_papers.tsv
 ```
 
-The `rm` step matters: fetch will never overwrite a real file sitting at the destination, and asks you to `invoke clean` first. Only a symlink gets repointed. And running that last command a second time changes nothing — fetch notices the link already points where you asked, and moves on.
+The `rm` step matters: fetch will never overwrite a real file sitting at the destination. To re-point a stale symlink (or drop a real downloaded file) instead of removing it by hand, use `invoke clean-papers` (or the umbrella `invoke clean-source`) — not `invoke clean`, which only touches `output_data/` and never source data. Once the old file is gone, running the fetch command again changes nothing if the link already points where you asked — it just notices and moves on.
 
 Each `--source` names one path for one asset — there's deliberately no single flag that points every asset at one place, since that only ever means "link them all to the same file." As you add assets, give each one its own `fetch-{name}` task and its own `--{name}-source` on the umbrella `fetch`.
 
-> **Datalad datasets are different.** `--source` symlinks or copies a plain file or folder; it does **not** run `datalad get`, so a symlinked datalad dataset exposes only whatever content is already present (un-fetched files show up as broken symlinks), and `--copy` errors on those un-fetched files. For a datalad dataset, use `airoh.datalad.get_data` with a `datasets:` entry in `invoke.yaml` instead.
+> **Datalad datasets are different.** `--source` symlinks or copies a plain file or folder; it does **not** run `datalad get`, so a symlinked datalad dataset exposes only whatever content is already present (un-fetched files show up as broken symlinks), and `--copy` errors on those un-fetched files. For a datalad dataset, use `airoh.datalad.install_dataset`/`get_data` with a `datasets:` entry in `invoke.yaml` instead — see `CLAUDE.md`, "Datalad datasets, and plain assets".
 
 ---
 
@@ -89,20 +89,43 @@ Each `--source` names one path for one asset — there's deliberately no single 
 invoke run
 ```
 
-Runs the full analysis pipeline in order. Steps that have already produced output are skipped automatically — only missing outputs are recomputed. To force a full rerun from scratch:
+Runs the full analysis pipeline in order. Steps that have already produced output are skipped automatically — only missing outputs are recomputed.
+
+That caching is by file existence, not by content: **a step you just edited will still be skipped**, because its old output is sitting right there. When results start looking stale, force a clean rebuild:
 
 ```bash
-invoke clean
+invoke run --force    # clean everything, then run from scratch
+```
+
+To redo a single step, remove its outputs and run again:
+
+```bash
+invoke clean-simulation
 invoke run
 ```
 
+`invoke run` also writes `output_data/PROVENANCE.json`, recording the project's git commit, the environment, the inputs it consumed and a checksum of every output — so a result stays traceable to whatever produced it.
+
 ---
 
-### **Step 4**: Clean outputs
+### **Step 4**: Check that everything still agrees
+
+```bash
+invoke verify
+```
+
+Compares the project against its own documentation: the task list in this README, the packages in `requirements.txt` versus `pyproject.toml`, the paths the docs mention, each data folder against its `CONTENT.md`, config keys, the size and type of what git tracks, and the linter. It exits non-zero if anything has drifted.
+
+Run it before committing. It is deliberately not part of `invoke run` — reproducing results should never depend on the documentation being tidy.
+
+---
+
+### **Step 5**: Clean outputs
 
 ```bash
 invoke clean          # remove all outputs
 invoke clean-{name}   # remove outputs of one specific step
+invoke clean-source   # remove all source data assets (e.g. before re-fetching)
 ```
 
 ---
@@ -112,9 +135,11 @@ invoke clean-{name}   # remove outputs of one specific step
 Airoh projects follow a few conventions that keep analyses fast, reproducible, and easy to pick up:
 
 - **Analysis in code, visualization in notebooks.** Heavy computation lives in `analysis/` Python modules and is run by `invoke` tasks. Notebooks only read results and produce figures — so they stay fast.
-- **Idempotent steps.** Each `run-{name}` task checks whether its outputs already exist and skips if they do. You can call `invoke run` repeatedly while working on a later step without re-running earlier ones.
+- **Idempotent steps.** Each `run-{name}` task checks whether its outputs already exist and skips if they do. You can call `invoke run` repeatedly while working on a later step without re-running earlier ones. The flip side: caching is by existence, so `invoke run --force` is how you rebuild after editing something.
 - **Mirrored clean tasks.** Every `run-{name}` has a matching `clean-{name}` that removes only its outputs. The top-level `clean` calls them all.
-- **Smoke test.** Tasks support a `--smoke` flag for a fast minimal run to verify the pipeline end-to-end.
+- **Smoke test.** `invoke run-smoke` does a fast minimal pass to verify the pipeline end-to-end.
+- **Checked documentation.** `invoke verify` compares the project against its own docs, so drift is caught mechanically instead of by memory.
+- **Recorded provenance.** `fetch` and `run` write `MANIFEST.json` and `PROVENANCE.json` — what the inputs actually were, and what produced the outputs.
 
 ---
 
@@ -124,11 +149,17 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 | ---------------- | -------------------------------------------------------- |
 | `fetch`          | Gets all source data; routes a per-asset `--{name}-source` to each `fetch-{name}` |
 | `fetch-{name}`   | Gets one asset: downloads from `invoke.yaml`, or symlinks/copies existing data via `--source` |
-| `run`            | Runs the full pipeline (all `run-{name}` steps in order) |
+| `run`            | Runs the full pipeline (all `run-{name}` steps in order); `--force` cleans first |
 | `run-{name}`     | Runs one analysis step; skips if outputs already exist   |
+| `run-simulation` | The demo analysis step shipped with this template        |
 | `run-notebooks`  | Executes notebooks and saves figures to `output_data/`   |
+| `run-smoke`      | Fast end-to-end pass to check the pipeline is wired correctly |
+| `verify`         | Checks that code, config, data and docs still agree      |
 | `clean`          | Removes all generated outputs                            |
 | `clean-{name}`   | Removes outputs of one specific step                     |
+| `clean-figures`  | Removes figures and the per-notebook "already ran" markers |
+| `clean-source`   | Removes all source data assets; routes to each `clean-{name}` |
+| `clean-papers`   | Removes the 'papers' source asset                        |
 
 Use `invoke --list` or `invoke --help <task>` for descriptions and usage.
 

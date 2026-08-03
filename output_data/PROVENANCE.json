@@ -1,0 +1,59 @@
+{
+  "command": "/home/pbellec/git/airoh-mini/.venv/bin/invoke run --force",
+  "environment": {
+    "lockfiles": {
+      "environment.yml": "d05ef42576bb00ea6e2f213ed2af545d9b4d190e9f6dcb3fce6f6814a17ec62a",
+      "requirements.txt": "76c59a616d5aa5a91a6099e9c9971ac84f94740715da7a86d2c5d601ddb8d3c7",
+      "uv.lock": "1b53d5786fedd65e7dc4d92bfa5a1296a38a7e0d6f4d27fb46c6e9b29a03271e"
+    },
+    "packages": {
+      "airoh": "0.4.0",
+      "invoke": "3.0.3",
+      "jupyter": "1.1.1",
+      "matplotlib": "3.10.9",
+      "nbconvert": "7.17.1",
+      "pandas": "3.0.2",
+      "requests": "2.33.1"
+    },
+    "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.35",
+    "python": "3.14.0"
+  },
+  "inputs": {
+    "assets": {
+      "papers": {
+        "commit": null,
+        "resolved_path": "/home/pbellec/git/airoh-mini/source_data/YNIMG_BrainParcellation_summary.tsv",
+        "sha256": "6eee27eb7ef7d280aa3ae5173e1e2abbb9c06ecfd77e99d2b0d7821633da16de"
+      }
+    },
+    "manifest_file": "source_data/MANIFEST.json",
+    "manifest_sha256": "74495ecb1b96af05b78e76388a27d4e3d925e3fc19e76e107ce48b176bf99f74"
+  },
+  "outputs": {
+    "figure_simulation/scatter.png": {
+      "sha256": "d8fc258cbac265ef88bbd423ffff1469263a63e519bcde478a46499925afe47c",
+      "size_bytes": 10050
+    },
+    "simulation_output.csv": {
+      "sha256": "e2fa0689a9f770df71eeb457af592513c89448648c1b34b52a451f0749f0834b",
+      "size_bytes": 114
+    },
+    "summary/authors.csv": {
+      "sha256": "3bb51140343a796ae2b20c389345595b940828136d9232b8c325e25e0e6f87a3",
+      "size_bytes": 340
+    }
+  },
+  "recorded_at": "2026-08-03T14:20:14+00:00",
+  "repository": {
+    "branch": "verify-and-provenance",
+    "commit": "93a09c641721e377d07d94bc50e5024b3ac391e9",
+    "dirty": true,
+    "remote": "git@github.com:airoh-pipeline/airoh-mini.git",
+    "toplevel": "/home/pbellec/git/airoh-mini"
+  },
+  "schema": "airoh/provenance/1",
+  "tasks": [
+    "run-simulation",
+    "run-notebooks"
+  ]
+}

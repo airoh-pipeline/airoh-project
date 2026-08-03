@@ -1,8 +1,5 @@
 # invoke.yaml
 
-# Code folder
-code_dir: analysis
-
 # Notebooks folders
 notebooks_dir: notebooks
 
@@ -11,6 +8,30 @@ source_data_dir: source_data
 
 # output data folders
 output_data_dir: output_data
+
+# provenance records
+#
+# Written by `fetch` and `run` (see airoh.provenance). Both are git-tracked:
+# they are small, and they are the only record of what produced a result when
+# datalad is not in play. PROVENANCE.json is *expected* to change on every run
+# — that churn is the record doing its job, not a bug to fix.
+manifest_file: source_data/MANIFEST.json
+provenance_file: output_data/PROVENANCE.json
+# Files above this size record their metadata but no checksum, so one large
+# asset cannot make every fetch crawl.
+provenance_hash_max_bytes: 104857600
+
+# `invoke verify` settings — all optional; delete this block to accept the
+# defaults. See CLAUDE.md, "Verification".
+verify:
+  # Check names to skip entirely, e.g. [lint, tracked_size].
+  skip_checks: []
+  # Glob patterns exempt from the path and tracked-file checks.
+  # ruff.toml: CLAUDE.md mentions it conditionally (only non-uv projects
+  # have it), which otherwise trips the doc_paths check in this uv project.
+  ignore_paths: [ruff.toml]
+  # Largest file git may track before the check fails (default 10 MB).
+  max_tracked_bytes: 10485760
 
 # file sources
 #
@@ -24,3 +45,18 @@ files:
     url: https://api.figshare.com/v2/file/download/9843721
     output_file: source_data/YNIMG_BrainParcellation_summary.tsv
     # source: /path/to/existing/file.tsv   # symlink instead of downloading
+
+# datalad datasets (optional)
+#
+# For a real datalad dataset (as opposed to a plain file/folder under
+# `files:`), use `airoh.datalad` instead of `airoh.acquisition.fetch_data` —
+# see CLAUDE.md, "Datalad datasets, and plain assets". Each entry supports
+# `output_dir` (where the dataset checkout lives), `url` (to `datalad clone`),
+# and `source` (an existing checkout to symlink instead). A plain
+# `{name: output_dir}` string is also accepted.
+#
+# datasets:
+#   cneuromod:
+#     output_dir: source_data/cneuromod.all
+#     url: https://github.com/courtois-neuromod/cneuromod.all.git
+#     # source: /data/cneuromod.all   # symlink an existing checkout instead
