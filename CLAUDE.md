@@ -31,7 +31,9 @@ uv run invoke fetch           # Download source data, record the input manifest
 uv run invoke run             # Full pipeline (cached: skips steps whose output exists)
 uv run invoke run --force     # Clean everything first, then run from scratch
 uv run invoke run-smoke       # Fast end-to-end check that the plumbing works
-uv run invoke run-notebooks   # Execute notebooks, save figures to output_data/
+uv run invoke run-notebooks   # Execute notebooks, save figures to output_data/figures/
+uv run invoke run-figure-layout # Write the montage's panel geometry to panel_sizes.json (always re-runs)
+uv run invoke compose-figure  # Render figure_montage.svg to PNG with Inkscape (optional binary)
 uv run invoke verify          # Check code, config, data and docs still agree
 uv run invoke clean           # Remove output_data/ contents
 uv run invoke --list          # Show all available tasks
@@ -43,8 +45,10 @@ invoke fetch              # Download source data (configured in invoke.yaml unde
 invoke run                # Full pipeline (cached: skips steps whose output exists)
 invoke run --force        # Clean everything first, then run from scratch
 invoke run-smoke          # Fast end-to-end check that the plumbing works
-invoke run-notebooks      # Execute notebooks, save figures to output_data/
-invoke verify             # Check code, config, data and docs still agree
+invoke run-notebooks      # Execute notebooks, save figures to output_data/figures/
+invoke run-figure-layout  # Write the montage's panel geometry to panel_sizes.json (always re-runs)
+invoke compose-figure     # Render figure_montage.svg to PNG with Inkscape (optional binary)
+invoke verify              # Check code, config, data and docs still agree
 invoke clean              # Remove output_data/ contents
 invoke --list             # Show all available tasks
 ```
@@ -66,7 +70,7 @@ See **Data** below for datalad datasets, sensitive data, and recording asset ver
 - `invoke.yaml` — all path and data config (`output_data_dir`, `source_data_dir`, `notebooks_dir`, `files:` for data assets — each with `output_file` plus `url` to download and/or `source` to symlink)
 - `tasks.py` — project-specific invoke tasks; imports reusable tasks from `airoh` (`airoh.acquisition` for data fetching, `airoh.utils` for general helpers)
 - `analysis/` — pure Python analysis logic, called by tasks in `tasks.py`
-- `notebooks/` — Jupyter notebooks executed by `run_notebooks` via `airoh.utils.run_notebooks`; notebooks receive `OUTPUT_DATA_DIR` and `SOURCE_DATA_DIR` as environment variables
+- `notebooks/` — Jupyter notebooks executed by `run_notebooks` via `airoh.utils.run_notebooks`; notebooks receive `OUTPUT_DATA_DIR`, `SOURCE_DATA_DIR` and `FIGURES_DIR` as environment variables, and write into `FIGURES_DIR/{notebook_stem}/`, not directly under `output_data/`
 - `source_data/CONTENT.md` and `output_data/CONTENT.md` — authoritative docs for what each data folder contains; update these when data assets change, do not duplicate their content elsewhere
 - `.claude/skills/` — each skill exists twice: as a directory (the source you edit) and as a `.zip` (what gets copied into projects created from this template). **Re-zip after editing a skill**, or projects keep receiving the old version — this has already happened once: `cd .claude/skills && zip -qr <name>.zip <name> -x '*/.*'`
 
@@ -82,6 +86,14 @@ See **Data** below for datalad datasets, sensitive data, and recording asset ver
 When results start looking stale or inconsistent, reach for `--force` rather than trying to reason about what is cached. Do not add content-hash invalidation or a dependency graph to `run`; that is the workflow-engine road, and this template deliberately stops short of it.
 
 **Notebook outputs must live in the notebook's own folder.** `run-notebooks` treats `{figures_base}/{notebook_stem}/` as the "already ran" marker for each notebook. A notebook that writes anywhere else never creates its marker and therefore re-runs on every single `invoke run`, however cheap the rest of the pipeline is.
+
+**Figures: the Inkscape montage pattern.** `output_data/figure_montage.svg` is hand-authored in Inkscape and is the **single source of truth for panel layout** — it links each notebook panel by relative path resolved from `output_data/` (e.g. `output_data/figures/figure_simulation/scatter.png`), and the box it places a panel in is that panel's true on-page size. `run-figure-layout` (`airoh.figures.figure_layout`) reads those boxes out of every entry in `invoke.yaml`'s `figures:` mapping and writes them to `output_data/figures/panel_sizes.json` on **every** `invoke run`; `figure_simulation.ipynb` and `summary.ipynb` call `airoh.figures.panel_size(name, default)` to render each panel at exactly that size, so placement is 1:1 and text is never stretched. `compose-figure` (`airoh.figures.compose_figure`) then renders the montage to `figure_montage.png` via the Inkscape CLI, an optional system binary: a missing `inkscape` warns and skips the export rather than failing `invoke run`.
+
+Resizing a box only fully takes effect after the panel it belongs to is re-rendered — and that panel is a notebook output, so it obeys the same existence-based caching as everything else (see **Caching is by existence**, above). `panel_sizes.json` and the composed montage update on every `invoke run` regardless, but a panel whose notebook did *not* re-run keeps its old pixel size, so Inkscape stretches it into the new box — precisely the problem this pattern exists to avoid. After resizing a box, run `invoke clean-figures && invoke run` (or `invoke run --force`) so the affected panel actually redraws at the new size.
+
+Two rules that must be kept wherever a notebook renders a montage panel: **never** pass `bbox_inches="tight"` (it resizes the canvas after the fact, which is exactly what breaks the 1:1 guarantee) — use `layout="constrained"` to reclaim margins inside the fixed canvas instead — and always save at the montage's DPI (`figures:` → `figure_montage.dpi`, default 300), so saved pixels equal `figsize × dpi`.
+
+`run-figure-layout` is a deliberate exception to the existence-based caching described above: it always re-runs, because it is cheap and a box resized in Inkscape must take effect on the very next `invoke run`, not only after a `clean`.
 
 **Task naming conventions:**
 - Fetch tasks are named `fetch-{name}` (e.g. `fetch-papers`), one per data asset; the umbrella `fetch` calls them all and routes a `--{name}-source` flag to each.

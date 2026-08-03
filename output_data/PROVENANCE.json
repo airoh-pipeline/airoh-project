@@ -1,5 +1,5 @@
 {
-  "command": "/home/pbellec/git/airoh-mini/.venv/bin/invoke run --force",
+  "command": "/home/pbellec/git/airoh-mini/.venv/bin/invoke run",
   "environment": {
     "lockfiles": {
       "environment.yml": "d05ef42576bb00ea6e2f213ed2af545d9b4d190e9f6dcb3fce6f6814a17ec62a",
@@ -7,7 +7,7 @@
       "uv.lock": "1b53d5786fedd65e7dc4d92bfa5a1296a38a7e0d6f4d27fb46c6e9b29a03271e"
     },
     "packages": {
-      "airoh": "0.4.0",
+      "airoh": "0.5.0",
       "invoke": "3.0.3",
       "jupyter": "1.1.1",
       "matplotlib": "3.10.9",
@@ -27,26 +27,42 @@
       }
     },
     "manifest_file": "source_data/MANIFEST.json",
-    "manifest_sha256": "74495ecb1b96af05b78e76388a27d4e3d925e3fc19e76e107ce48b176bf99f74"
+    "manifest_sha256": "a3ce20f0e86daa3bc56e4434e76eb687543b0ca067b7c83dc9eae095e47a04fe"
   },
   "outputs": {
-    "figure_simulation/scatter.png": {
-      "sha256": "d8fc258cbac265ef88bbd423ffff1469263a63e519bcde478a46499925afe47c",
-      "size_bytes": 10050
+    "figure_montage.png": {
+      "sha256": "20df5731388467ce4db1a0f8a25ea9ae3de54bb8f8f4804ccef16ac6126e7a09",
+      "size_bytes": 40848
     },
-    "simulation_output.csv": {
-      "sha256": "e2fa0689a9f770df71eeb457af592513c89448648c1b34b52a451f0749f0834b",
-      "size_bytes": 114
+    "figure_montage.svg": {
+      "sha256": "630c4ad8e50546071c596cbf8d1becf859abf57a792e8466ef43de100b75e0b6",
+      "size_bytes": 794
     },
-    "summary/authors.csv": {
+    "figures/figure_simulation/histogram.png": {
+      "sha256": "4bdc8bfa6ebab5e110609b1b133b259d5f3fbcc0cece51014164fcda5a7f2a63",
+      "size_bytes": 7081
+    },
+    "figures/figure_simulation/scatter.png": {
+      "sha256": "82a0b72a1a930c87a81c6c35b7d4bc22a4d6fa148a3fab730433d0da6503bba6",
+      "size_bytes": 20272
+    },
+    "figures/panel_sizes.json": {
+      "sha256": "0cf8f2f7117147be054ead5e34a884806ccee40315e76965853937a0df51e590",
+      "size_bytes": 127
+    },
+    "figures/summary/authors.csv": {
       "sha256": "3bb51140343a796ae2b20c389345595b940828136d9232b8c325e25e0e6f87a3",
       "size_bytes": 340
+    },
+    "simulation_output.csv": {
+      "sha256": "9a88fd216a8f4ea86a6c6aa0e3aa1492e91e6cc249be85a5a1687b9c0f66e160",
+      "size_bytes": 114
     }
   },
-  "recorded_at": "2026-08-03T14:20:14+00:00",
+  "recorded_at": "2026-08-03T21:42:53+00:00",
   "repository": {
-    "branch": "verify-and-provenance",
-    "commit": "93a09c641721e377d07d94bc50e5024b3ac391e9",
+    "branch": "figures-example",
+    "commit": "1f84cc6a4bc19386246830d93bca564adf086aee",
     "dirty": true,
     "remote": "git@github.com:airoh-pipeline/airoh-mini.git",
     "toplevel": "/home/pbellec/git/airoh-mini"
@@ -54,6 +70,8 @@
   "schema": "airoh/provenance/1",
   "tasks": [
     "run-simulation",
-    "run-notebooks"
+    "run-figure-layout",
+    "run-notebooks",
+    "compose-figure"
   ]
 }

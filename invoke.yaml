@@ -9,6 +9,26 @@ source_data_dir: source_data
 # output data folders
 output_data_dir: output_data
 
+# figures base dir — each notebook writes into figures_dir/<notebook_stem>/,
+# which airoh also uses as the "already ran" sentinel for that notebook.
+figures_dir: output_data/figures
+
+# Composed demo figure — the worked example of the airoh.figures Inkscape
+# montage pattern (see CLAUDE.md, "Figures: the Inkscape montage pattern").
+#
+# `svg` is a pipeline *source*, hand-authored in Inkscape, even though it
+# lives under output_data/ — it has to, because it links the notebook panels
+# by relative path and those links resolve from its own directory. It is also
+# the single source of truth for panel geometry: `figure-layout` reads each
+# placed box out of it into figures_dir/panel_sizes.json, and the notebook
+# renders each panel at exactly that size. `compose-figure` then renders it
+# with the Inkscape CLI, an optional external dependency (see README.md).
+figures:
+  figure_montage:
+    svg: output_data/figure_montage.svg
+    output: output_data/figure_montage.png
+    dpi: 300
+
 # provenance records
 #
 # Written by `fetch` and `run` (see airoh.provenance). Both are git-tracked:
