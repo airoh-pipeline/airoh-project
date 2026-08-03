@@ -47,7 +47,7 @@ For **pip**: `requirements.txt` is the only dependency file; no changes needed u
 
 For **conda**: `environment.yml` is the primary; `requirements.txt` can stay as a pip fallback inside the conda env.
 
-Fix the `code_dir` key in `invoke.yaml` if it still says `code: code` — it should be `code_dir: analysis` to match the actual directory name.
+Check that every key in `invoke.yaml` is one the project actually reads — `invoke verify` reports unused keys, and a template vestige nobody reads is exactly the kind of drift this project is trying to avoid.
 
 ---
 
@@ -128,6 +128,13 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 **Ask the user:**
 - "What data sources does this project need?" (name, URL or description, destination path in `source_data/`)
 - For each source, whether it is a direct URL download, data already present on disk (symlink), or requires manual steps.
+- **"Is any of this data sensitive, restricted, or identifiable?"** and **"Does retrieving it need credentials that a new collaborator might not have?"**
+
+Those last two change what you write, not just what you say. If the answer to either is yes:
+- Keep `source_data/` gitignored and add a guard line for the file types that would carry the sensitive content, with a comment saying why (see CLAUDE.md, "Sensitive and restricted data").
+- Make retrieval tolerant: content behind a credentialed remote fails per-file for anyone without access, and a fetch that aborts on the first failure is useless to them. Warn and continue.
+- **Record the access requirements in `source_data/CONTENT.md`**: who can obtain this data, how, and what someone without access will see. A collaborator whose `fetch` came back empty must be able to tell "I lack permission" from "the pipeline is broken".
+- Ask whether derived outputs inherit that sensitivity. Aggregate tables are usually safe to track in git; per-participant ones usually are not.
 
 **Implement fetch tasks** using `fetch_data` from `airoh.acquisition` (see `.claude/skills/init-airoh-project/references/airoh_api.md`):
 - For each source, add an entry under `files:` in `invoke.yaml`, with a `url` to download and/or a `source` to symlink.
@@ -155,8 +162,9 @@ After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_note
 - **Datalad datasets are not `--source` material.** `--source` symlinks or copies a plain file/folder and does not run `datalad get`, so a symlinked datalad dataset exposes only already-present content (un-fetched files are broken symlinks) and `--copy` raises on those un-fetched files. For a datalad dataset, use `get_data` from `airoh.datalad` with a `datasets:` entry in `invoke.yaml`; use `ensure_submodule` from `airoh.acquisition` for a plain git submodule.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
+- **Keep the `record_sources(c)` call at the end of `fetch`.** It writes `source_data/MANIFEST.json` — what each asset actually resolved to, including the commit of a symlinked external checkout. Without datalad this is the only record of which inputs a result came from. It never raises, so it cannot break a fetch.
 
-**Update `source_data/CONTENT.md`** to describe each source file.
+**Update `source_data/CONTENT.md`** to describe each source file, and the access requirements if there are any.
 
 ---
 
@@ -173,16 +181,24 @@ For each step:
   - Default: process all chunks, skipping those whose output already exists.
   - Accepts a comma-separated parameter to restrict to specific chunks (e.g., `subjects=None`).
   - Accepts a `smoke=False` parameter; when `True`, process only the first chunk.
-- If it is a notebook step, use `airoh_run_notebooks` (see API reference); it already skips notebooks whose output folder exists.
+- If it is a notebook step, use `airoh_run_notebooks` (see API reference); it already skips notebooks whose output folder exists. **The notebook must write into `{figures_base}/{its own stem}/`** — that folder is the "already ran" marker. A notebook writing anywhere else re-runs on every single `invoke run`.
 - If it is a global aggregation or single-pass script, implement a simple task that checks for output existence and skips if already done.
 - If a step has no implementation yet, create a stub task with `print("TODO: <step name>")` and a `# TODO` comment.
 
 **Wire up `run` and `run-smoke`:**
 
 ```python
-@task(pre=[fetch, step_a, step_b, run_notebooks])
-def run(c):
+@task(help={"force": "Delete every computed output first, then run from scratch."})
+def run(c, force=False):
     """Full pipeline."""
+    from airoh.provenance import record_run
+
+    if force:
+        clean(c)
+    step_a(c)
+    step_b(c)
+    run_notebooks(c)
+    record_run(c, tasks="step-a,step-b,run-notebooks")
     print("Pipeline complete.")
 
 @task
@@ -194,7 +210,13 @@ def run_smoke(c):
     run_notebooks(c)
 ```
 
-Adapt the `pre=` list and the `run_smoke` body to the actual confirmed steps. Stub tasks must not raise errors — they should print a TODO message so the smoke test still passes.
+Adapt both bodies to the actual confirmed steps. Stub tasks must not raise errors — they should print a TODO message so the smoke test still passes.
+
+Three things to get right here:
+
+- **Call the steps in the body, not through `pre=`.** A `pre=` chain runs before the body, so a `--force` (or `--smoke`, or a chunk selector) declared on `run` would arrive too late to reach any of them. `pre=` is still fine on a task that is only ever a command-line entry point.
+- **`--force` means clean-then-run.** Caching is by output existence, so an edited script does not invalidate anything; `--force` is the documented way out. Do not build content-hash invalidation or a dependency graph — granular `clean-{name}` tasks plus one `--force` is the whole intended cache story.
+- **Keep `record_run(c, ...)` last.** It writes `output_data/PROVENANCE.json` — project commit, environment, inputs consumed, output checksums. It never raises.
 
 ---
 
@@ -208,23 +230,29 @@ def clean_<step_name>(c):
     """Remove outputs from <step_name>."""
     clean_folder(c, "output_data_dir", "<pattern>")
 
-@task(pre=[clean_step_a, clean_step_b, ...])
+@task
 def clean(c):
     """Remove all computed outputs."""
-    pass
+    clean_step_a(c)
+    clean_step_b(c)
 
 @task
 def clean_<source_name>(c):
     """Remove downloaded <source_name> data."""
     clean_folder(c, "source_data_dir", "<pattern>")
 
-@task(pre=[clean_source_a, clean_source_b, ...])
+@task
 def clean_source(c):
     """Remove all downloaded source data."""
-    pass
+    clean_source_a(c)
+    clean_source_b(c)
 ```
 
 Use glob patterns that match the actual output files. For stub steps with no output yet, add `print("TODO: no outputs to clean for <step>")` as the task body.
+
+**The umbrella clean tasks must do their work in the body, not in `pre=`.** `run --force` calls `clean(c)` as a plain function, and a `pre=` chain does not fire that way — the body would run alone, delete nothing, and print a success message. This failure is completely silent, which is why it is worth getting right the first time.
+
+**Clean the notebook markers too.** If a notebook's output folder survives a clean, the next `run` skips that notebook even though its figures are gone. A `clean-figures` task should remove `{figures_base}/{stem}/` for every notebook, not just the image files.
 
 Update `output_data/CONTENT.md` to describe each output file or folder that the pipeline will create.
 
@@ -235,7 +263,8 @@ Update `output_data/CONTENT.md` to describe each output file or folder that the 
 **README.md** is the user-facing project document. Update it to reflect:
 - Project title and overview (replace the template description)
 - Package manager setup instructions (only the method chosen in Step 2; remove the others)
-- A brief description of each invoke task: `fetch`, each run step, `run`, `run-smoke`, `clean`, `clean_source`
+- A brief description of each invoke task: `fetch`, each run step, `run`, `run-smoke`, `verify`, `clean`, `clean_source`. The task list must match `invoke --list` exactly — `invoke verify` checks this, and will fail the project otherwise.
+- `invoke run --force` as the way to rebuild after editing something, since caching is by output existence
 - A note pointing to `source_data/CONTENT.md` and `output_data/CONTENT.md` for data asset details — do not duplicate their content inline
 
 **CLAUDE.md** guides future Claude sessions in this project. Update it to reflect:
@@ -245,7 +274,29 @@ Update `output_data/CONTENT.md` to describe each output file or folder that the 
 
 ---
 
-### Step 8 — Smoke test
+### Step 8 — Verify
+
+Check the project against its own documentation:
+
+```bash
+# uv
+uv run invoke verify
+
+# pip or conda (with env activated)
+invoke verify
+```
+
+This compares the task list against the README, the dependency files against each other, the paths named in the docs, each data folder against its `CONTENT.md`, the config keys, what git tracks, and the linter. Resolve **every** finding before moving on:
+
+- A `FAIL` is real drift. Fix the code or fix the doc — do not silence the check.
+- A `WARN` about data paths that do not exist yet is expected before the first `fetch`/`run`; anything else deserves a look.
+- Only add a name to `verify.skip_checks` or `verify.ignore_paths` in `invoke.yaml` when the check genuinely does not apply to this project, and say why in a comment.
+
+A freshly initialized project should end this step fully green.
+
+---
+
+### Step 9 — Smoke test
 
 Run the smoke test to verify the full pipeline is wired correctly:
 

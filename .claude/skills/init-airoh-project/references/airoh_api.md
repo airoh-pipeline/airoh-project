@@ -2,7 +2,8 @@
 
 Acquisition tasks (`fetch_data`, `download_data`, `ensure_submodule`) live in
 `airoh.acquisition`. General utilities (`clean_folder`, `run_notebooks`,
-`ensure_dir_exist`) live in `airoh.utils`.
+`ensure_dir_exist`) live in `airoh.utils`. Consistency checking lives in
+`airoh.verify`, and provenance recording in `airoh.provenance`.
 
 ## fetch_data(c, name, source=None, copy=False)
 
@@ -152,6 +153,59 @@ def run_notebooks(c):
 ```
 
 The `keys` list controls which `invoke.yaml` paths are passed to notebooks as environment variables (`SOURCE_DATA_DIR`, `OUTPUT_DATA_DIR`).
+
+## verify(c, skip=None, strict=False)
+
+Runs a flat list of consistency checks between the project's code, config, data
+and documentation, and exits non-zero if any of them fails. Expose it as a task
+of its own; never call it from `run`.
+
+```python
+@task(help={"skip": "Comma-separated check names to skip.",
+            "strict": "Treat warnings as failures."})
+def verify(c, skip=None, strict=False):
+    """Check that the code, config, data and docs still agree."""
+    from airoh.verify import verify as airoh_verify
+    airoh_verify(c, skip=skip, strict=strict)
+```
+
+The checks: `content_md` (data folders versus their `CONTENT.md`), `task_list`
+(tasks defined versus documented), `dependencies` (`pyproject.toml` versus
+`requirements.txt` versus `environment.yml`), `doc_paths` (paths named in the
+docs exist), `config_keys` (`tasks.py` versus `invoke.yaml`), `tracked_size`
+(nothing oversized or binary tracked in git), `provenance` (records present and
+current), `lint`.
+
+Configure under `verify:` in `invoke.yaml`:
+
+```yaml
+verify:
+  skip_checks: []        # e.g. [lint]
+  ignore_paths: []       # glob patterns exempt from path/tracked-file checks
+  max_tracked_bytes: 10485760
+```
+
+## record_sources(c) and record_run(c, tasks=None)
+
+Provenance records, from `airoh.provenance`. Call `record_sources` at the end of
+`fetch` and `record_run` at the end of `run`. Neither can raise, so neither can
+break a pipeline.
+
+```python
+from airoh.provenance import record_run, record_sources
+
+record_sources(c)                              # -> source_data/MANIFEST.json
+record_run(c, tasks="step-a,run-notebooks")    # -> output_data/PROVENANCE.json
+```
+
+`MANIFEST.json` records what every asset in `files:`/`datasets:` actually
+resolved to — the URL or the real path behind a symlink, size, checksum, and the
+git commit and datalad id of the repository it belongs to. `PROVENANCE.json`
+records the project's own commit and dirty flag, the environment, a checksum of
+the manifest it consumed, and the size and checksum of every output.
+
+Paths come from `manifest_file` and `provenance_file` in `invoke.yaml`. Both
+records are git-tracked; `PROVENANCE.json` changes on every run by design.
 
 ## ensure_dir_exist(c, name)
 
