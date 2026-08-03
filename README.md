@@ -75,11 +75,11 @@ invoke fetch --papers-source /tmp/shared_papers.tsv  # symlinks instead of downl
 ls -l source_data/                                   # -> /tmp/shared_papers.tsv
 ```
 
-The `rm` step matters: fetch will never overwrite a real file sitting at the destination, and asks you to `invoke clean` first. Only a symlink gets repointed. And running that last command a second time changes nothing — fetch notices the link already points where you asked, and moves on.
+The `rm` step matters: fetch will never overwrite a real file sitting at the destination. To re-point a stale symlink (or drop a real downloaded file) instead of removing it by hand, use `invoke clean-papers` (or the umbrella `invoke clean-source`) — not `invoke clean`, which only touches `output_data/` and never source data. Once the old file is gone, running the fetch command again changes nothing if the link already points where you asked — it just notices and moves on.
 
 Each `--source` names one path for one asset — there's deliberately no single flag that points every asset at one place, since that only ever means "link them all to the same file." As you add assets, give each one its own `fetch-{name}` task and its own `--{name}-source` on the umbrella `fetch`.
 
-> **Datalad datasets are different.** `--source` symlinks or copies a plain file or folder; it does **not** run `datalad get`, so a symlinked datalad dataset exposes only whatever content is already present (un-fetched files show up as broken symlinks), and `--copy` errors on those un-fetched files. For a datalad dataset, use `airoh.datalad.get_data` with a `datasets:` entry in `invoke.yaml` instead.
+> **Datalad datasets are different.** `--source` symlinks or copies a plain file or folder; it does **not** run `datalad get`, so a symlinked datalad dataset exposes only whatever content is already present (un-fetched files show up as broken symlinks), and `--copy` errors on those un-fetched files. For a datalad dataset, use `airoh.datalad.install_dataset`/`get_data` with a `datasets:` entry in `invoke.yaml` instead — see `CLAUDE.md`, "Datalad datasets, and plain assets".
 
 ---
 
@@ -125,6 +125,7 @@ Run it before committing. It is deliberately not part of `invoke run` — reprod
 ```bash
 invoke clean          # remove all outputs
 invoke clean-{name}   # remove outputs of one specific step
+invoke clean-source   # remove all source data assets (e.g. before re-fetching)
 ```
 
 ---
@@ -157,6 +158,8 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 | `clean`          | Removes all generated outputs                            |
 | `clean-{name}`   | Removes outputs of one specific step                     |
 | `clean-figures`  | Removes figures and the per-notebook "already ran" markers |
+| `clean-source`   | Removes all source data assets; routes to each `clean-{name}` |
+| `clean-papers`   | Removes the 'papers' source asset                        |
 
 Use `invoke --list` or `invoke --help <task>` for descriptions and usage.
 

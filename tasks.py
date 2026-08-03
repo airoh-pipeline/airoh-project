@@ -171,3 +171,27 @@ def clean(c):
     """
     clean_simulation(c)
     clean_figures(c)
+
+@task
+def clean_papers(c):
+    """
+    Remove the 'papers' source asset (the downloaded or symlinked file).
+
+    Not called by `clean` or `run --force` — those only touch output_data/.
+    Use this (or the umbrella `clean-source`) before `invoke fetch-papers` when
+    you need to point a stale symlink somewhere new: fetch never overwrites a
+    real file or existing symlink sitting at the destination.
+    """
+    papers_file = Path(c.config.get("files")["papers"]["output_file"])
+    if papers_file.is_symlink() or papers_file.exists():
+        papers_file.unlink()
+        print(f"🧹 Removed: {papers_file}")
+    else:
+        print(f"🫧 Skipping: {papers_file} does not exist.")
+
+@task
+def clean_source(c):
+    """
+    Remove all source data assets. Body calls each clean-{name} task.
+    """
+    clean_papers(c)

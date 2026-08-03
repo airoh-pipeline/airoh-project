@@ -87,7 +87,7 @@ When results start looking stale or inconsistent, reach for `--force` rather tha
 - Fetch tasks are named `fetch-{name}` (e.g. `fetch-papers`), one per data asset; the umbrella `fetch` calls them all and routes a `--{name}-source` flag to each.
 - Analysis tasks are named `run-{name}` (e.g. `run-preprocessing`, `run-model`).
 - Cleaning tasks mirror them: `clean-{name}` removes only the outputs of the corresponding step. Granular clean tasks are what make a selective re-run possible, so every run step needs one.
-- The top-level `clean` task calls all `clean-{name}` tasks in its body.
+- The top-level `clean` task calls all `clean-{name}` tasks for **analysis** steps in its body — it only ever touches `output_data/`. Source assets have their own mirrored `clean-{name}` tasks (e.g. `clean-papers`) plus an umbrella `clean-source`, kept separate from `clean` since removing a source asset is a deliberate act (e.g. before re-pointing a stale symlink with `fetch-{name} --source`), not something `run --force` should ever do implicitly.
 - The top-level `run` task calls all steps in its body, in order.
 - `verify` checks the project against its own documentation; see **Verification**.
 
@@ -125,23 +125,43 @@ intent at the place someone would otherwise break it.
 
 `--source` symlinks or copies a plain file or folder and does **not** run
 `datalad get`. Symlinking a datalad dataset exposes only content that is
-already present — un-fetched files are broken symlinks — and `--copy` raises on
-those. So: `airoh.datalad.get_data` (configured under `datasets:` in
-`invoke.yaml`) for a datalad dataset, `airoh.acquisition.ensure_submodule` for a
-plain git submodule, `fetch_data` for everything else.
+already present — un-fetched files are broken symlinks. So for a real datalad
+dataset use `airoh.datalad` instead of `fetch_data`, configured under
+`datasets:` in `invoke.yaml` (either `{name: output_dir}` or `{name: {output_dir,
+url, source}}`):
+
+- `install_dataset(c, name, source=None)` — make the checkout available:
+  symlink an existing checkout at `source` (dataset tree only, does not
+  `datalad get`), or `datalad clone` from `url`. No-op if `output_dir` already
+  exists.
+- `get_data(c, name, path=None, recursive=False, strict=False)` — retrieve
+  content (the whole dataset, or just `path`). Tolerant of partial failures by
+  default; `--strict` raises instead (use in the smoke test).
+- `update_dataset(c, name, strict=False)` — advance an installed dataset's pin
+  via `datalad update --merge`, without pulling content.
+- For a plain git submodule (not datalad-backed), use
+  `airoh.acquisition.ensure_submodule` instead.
+
+A project with its own analysis-specific prefetch step (e.g. "get every file
+matching this glob that a `run-*` step reads") composes it from
+`airoh.datalad.prefetch_pattern` plus `load_known_failures`/
+`save_known_failures` rather than reimplementing the glob/skip/get/reclassify
+loop — see the `airoh` API reference for the full signatures.
 
 Three things bite projects working with real datalad superdatasets:
 
 - **Subdatasets nest.** A derivative folder is often a subdataset inside
   another subdataset, and plain `git submodule update --init` cannot reach one:
-  it only sees the top level. `datalad get -n <path>` installs the intermediate
-  dataset and the nested one in a single call, without pulling content, and
-  without touching large sibling subdatasets.
+  it only sees the top level. `airoh.datalad.install_subdataset` (`datalad get
+  -n <path>` under the hood) installs the intermediate dataset and the nested
+  one in a single call, without pulling content, and without touching large
+  sibling subdatasets.
 - **Retrieval is partial and must be tolerant.** Content on credentialed
   remotes fails per-file for anyone without access. A fetch that aborts on the
   first inaccessible file is useless to collaborators with partial access:
-  warn, skip, and carry on with whatever is reachable. Fail loudly only in the
-  smoke test, where an empty result means the plumbing is broken.
+  warn, skip, and carry on with whatever is reachable — every `airoh.datalad`
+  retrieval function does this by default. Fail loudly only in the smoke test
+  (`strict=True`), where an empty result means the plumbing is broken.
 - **The annex version matters.** A repository in annex v10 format is simply
   refused by an older `git-annex`, and the failure looks like "no content
   anywhere" rather than an error. Pin it as a declared project dependency (the
@@ -224,7 +244,7 @@ called.
 
 **Naming:** Prefer self-explanatory names over brevity: `n_subjects` not `n`, `output_path` not `p`, `group_means` not `gm`. Avoid abbreviations unless universally known in the domain (`df` for a DataFrame is fine).
 
-**Linting:** The project linter and its configuration are chosen during `init` and stored in `pyproject.toml`. Run it before committing. Never disable a lint rule without a comment explaining why.
+**Linting:** The project linter and its configuration are chosen during `init` and stored in `pyproject.toml` or `ruff.toml`, depending on the package manager chosen at init (see **Setup** — only the `uv` path keeps `pyproject.toml`). Run it before committing. Never disable a lint rule without a comment explaining why.
 
 **Testing:** Two baseline checks, and they cover different failures. `invoke run-smoke` is the behavioural one: does the pipeline run end to end and produce something. `invoke verify` is the structural one: do the code, config, data and docs still describe the same project. Run both before committing; neither substitutes for the other. Add unit tests in a tests directory, using the project's chosen test framework, when a function contains non-trivial logic, has edge cases the smoke test won't catch, or is shared across multiple steps. Unit tests are optional for simple glue/orchestration code but encouraged for any pure transformation or computation logic in `analysis/`. The test framework and directory are configured during `init`.
 
@@ -234,7 +254,7 @@ called.
 - Clear or replace `source_data/CONTENT.md` and `output_data/CONTENT.md` with project-specific descriptions
 - Update `invoke.yaml` (`files:`, paths) for the new project's data sources
 
-**Adding a new analysis step:** add a function to `analysis/`, add a `run-{name}` task and a matching `clean-{name}` task in `tasks.py`, wire both into the top-level `run` and `clean` tasks via `pre=` chains, and create or extend a notebook in `notebooks/` for visualization.
+**Adding a new analysis step:** add a function to `analysis/`, add a `run-{name}` task and a matching `clean-{name}` task in `tasks.py`, call both from the bodies of the top-level `run` and `clean` tasks (see the `pre=` warning above — a body call, not `pre=`), and create or extend a notebook in `notebooks/` for visualization.
 
 **Evolving CLAUDE.md:** Run `invoke verify` after any structural change — it catches the mechanical half of this instruction (renamed tasks, moved paths, undocumented outputs) that is otherwise left to memory. Keep this file current as the project grows. It should always reflect the actual scope of the project — what it does, what data it uses, and what analysis steps it contains. When adding or removing a task, rename a folder, or change the pipeline structure, update CLAUDE.md in the same commit. Stale guidance here misleads future AI sessions and collaborators alike.
 

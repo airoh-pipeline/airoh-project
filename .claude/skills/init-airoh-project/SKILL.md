@@ -34,18 +34,20 @@ Do not proceed until all three are confirmed.
 
 Based on the chosen package manager, keep or remove the following files:
 
+Each package manager gets exactly one native dependency file — keeping more than one per manager is how three hand-synced lists drift out of sync:
+
 | File | uv | pip | conda |
 |---|---|---|---|
 | `pyproject.toml` | keep, update `name` field | delete | delete |
 | `uv.lock` | keep | delete | delete |
-| `requirements.txt` | keep | keep | keep |
-| `environment.yml` | delete | delete | keep |
+| `requirements.txt` | delete | keep | delete |
+| `environment.yml` | delete | delete | keep, set `name:` to a slug of the project title |
 
 For **uv**: update `pyproject.toml` — set `name` to a slug of the project title, keep all dependencies.
 
 For **pip**: `requirements.txt` is the only dependency file; no changes needed unless the user wants to add packages.
 
-For **conda**: `environment.yml` is the primary; `requirements.txt` can stay as a pip fallback inside the conda env.
+For **conda**: `environment.yml` is the only dependency file — it must list every dependency natively (not defer to `requirements.txt`, which is deleted).
 
 Check that every key in `invoke.yaml` is one the project actually reads — `invoke verify` reports unused keys, and a template vestige nobody reads is exactly the kind of drift this project is trying to avoid.
 
@@ -56,7 +58,7 @@ Check that every key in `invoke.yaml` is one the project actually reads — `inv
 Ask the user to choose a **linter** and a **test framework**. Present the options clearly; both are optional.
 
 **Linter options:**
-- `ruff` (recommended) — fast, modern, configured in `pyproject.toml`
+- `ruff` (recommended) — fast, modern; configured in `pyproject.toml` for a **uv** project, or in `ruff.toml` for **pip**/**conda** (which delete `pyproject.toml` in Step 2)
 - `flake8` — classic, configured in `setup.cfg`
 - none
 
@@ -66,12 +68,19 @@ Ask the user to choose a **linter** and a **test framework**. Present the option
 
 **If ruff chosen:**
 - Add `ruff` to the project dependencies
-- Add to `pyproject.toml`:
+- **uv**: add to `pyproject.toml`:
   ```toml
   [tool.ruff]
   line-length = 100
 
   [tool.ruff.lint]
+  select = ["E", "F", "W", "I"]
+  ```
+- **pip/conda**: create `ruff.toml` (same content, without the `[tool.ruff]`/`[tool.ruff.lint]` table nesting — top-level `[lint]` instead):
+  ```toml
+  line-length = 100
+
+  [lint]
   select = ["E", "F", "W", "I"]
   ```
 
@@ -99,11 +108,14 @@ The README and CLAUDE.md updates in Step 7 should include the linter command and
 
 ### Step 3 — Clean template artifacts
 
+**Preserve the template's `tasks.py` scaffolding — edit it incrementally, never rewrite it from scratch.** `verify`, `record_sources` (inside `fetch`), and `record_run` (inside `run`) are not demo code; deleting or reimplementing `tasks.py` wholesale routinely drops them by accident, which silently breaks provenance recording and `invoke verify`.
+
 Remove the demo code that ships with the template:
 
-- In `tasks.py`: delete the `run_simulation` task and remove it from all `pre=` chains
+- In `tasks.py`: delete the `run_simulation` task, remove it from `run_notebooks`'s `pre=` list, and remove its call from the bodies of `run` and `run-smoke` (steps are called directly in those bodies, not via `pre=` — see CLAUDE.md's `pre=` warning)
 - Delete `analysis/simulation.py`; if `analysis/` is now empty (only `__init__.py`), keep it — the user will populate it
 - In `invoke.yaml` under `files:`: delete the `papers:` entry (the demo download)
+- If a fresh project still has `.datalad/` (a pre-fix instantiation inherited the template's own datalad dataset identity), remove it: `git rm -r .datalad` and drop any `annex.*`/`datalad` lines from `.gitattributes`
 - Overwrite `source_data/CONTENT.md` with a minimal placeholder:
   ```
   # Source Data
@@ -117,7 +129,7 @@ Remove the demo code that ships with the template:
   _TODO: document outputs after run tasks are set up._
   ```
 
-After cleanup, `tasks.py` should contain only stubs: an empty `fetch`, `run_notebooks`, `run`, and `clean`.
+After cleanup, `tasks.py` should still contain every permanent task — `fetch`, `run`, `run-smoke`, `verify`, `clean`, `clean-figures` — plus a `fetch-{name}` per remaining asset; only the demo-specific `run_simulation`/`clean_simulation` and the `papers` fetch task are gone (or reduced to stubs) until Steps 4–6 fill them back in.
 
 ---
 
@@ -159,7 +171,17 @@ Those last two change what you write, not just what you say. If the answer to ei
   ```
 
   Never forward one shared `source` to several `fetch_data` calls: every asset would link to that same path, and it fails silently — `fetch_data` only checks that the source exists, so it prints a success line per asset and exits 0, leaving several differently-named symlinks pointing at one file. (For a single-asset project, `fetch` and `fetch_{name}` collapse into one task with a plain `--source`, as in the template.)
-- **Datalad datasets are not `--source` material.** `--source` symlinks or copies a plain file/folder and does not run `datalad get`, so a symlinked datalad dataset exposes only already-present content (un-fetched files are broken symlinks) and `--copy` raises on those un-fetched files. For a datalad dataset, use `get_data` from `airoh.datalad` with a `datasets:` entry in `invoke.yaml`; use `ensure_submodule` from `airoh.acquisition` for a plain git submodule.
+- **Datalad datasets are not `--source` material.** `--source` symlinks or copies a plain file/folder and does not run `datalad get`, so a symlinked datalad dataset exposes only already-present content (un-fetched files are broken symlinks) and `--copy` raises on those un-fetched files. Use `ensure_submodule` from `airoh.acquisition` for a plain git submodule instead.
+
+  For an actual datalad dataset, add a `datasets:` entry in `invoke.yaml` (`output_dir`, plus `url` and/or `source` — same shape as `files:`) and wire a `fetch-{name}` task around `airoh.datalad`:
+  ```python
+  @task(help={"source": "Existing checkout to symlink instead of cloning."})
+  def fetch_cneuromod(c, source=None):
+      from airoh.datalad import install_dataset, get_data
+      install_dataset(c, "cneuromod", source=source)
+      get_data(c, "cneuromod")  # or path="…" to narrow; add strict=True in run-smoke
+  ```
+  `install_dataset` makes the checkout available (symlink an existing one, or `datalad clone` from `url`); `get_data` retrieves content and is tolerant of partial failures by default (some content lives on credentialed remotes a given environment may not reach — pass `strict=True` only where that must fail loudly, e.g. `run-smoke`). See `.claude/skills/init-airoh-project/references/airoh_api.md` for the full `airoh.datalad` API, including `prefetch_pattern`/`load_known_failures`/`save_known_failures` for a project that needs to fetch a large set of small files up front rather than the whole dataset.
 - For manual/non-URL sources, add a `print()` message in `fetch` with instructions for the user.
 - If no sources are defined yet, leave `fetch` as a stub with a `# TODO` comment and a `print("TODO: no data sources defined yet")`.
 - **Keep the `record_sources(c)` call at the end of `fetch`.** It writes `source_data/MANIFEST.json` — what each asset actually resolved to, including the commit of a symlinked external checkout. Without datalad this is the only record of which inputs a result came from. It never raises, so it cannot break a fetch.
@@ -169,6 +191,8 @@ Those last two change what you write, not just what you say. If the answer to ei
 ---
 
 ### Step 5 — Run tasks
+
+**Fetch retrieves, run reads.** No `run-{name}` task may pull data — not a download, not a `datalad get`, nothing network-facing. A run step that finds its input missing must error and point at `invoke fetch`, never fetch it silently. This split is what keeps `run` fast, offline-capable, and honest about what it depends on: a `run` that quietly re-fetches on demand is slow in a way nobody can diagnose, and hides that a result was produced from data that arrived halfway through.
 
 **Survey first.** Scan `analysis/` for Python files and `notebooks/` for `.ipynb` files that are not part of the template (`simulation.py`, `figure_simulation.ipynb`, `summary.ipynb`). List what is found. If nothing is found, ask the user to describe the planned analysis steps.
 
@@ -262,14 +286,17 @@ Update `output_data/CONTENT.md` to describe each output file or folder that the 
 
 **README.md** is the user-facing project document. Update it to reflect:
 - Project title and overview (replace the template description)
-- Package manager setup instructions (only the method chosen in Step 2; remove the others)
+- Package manager setup instructions (only the method chosen in Step 2; remove the others — the template ships a three-way `uv`/`pip`/`conda` block precisely so it can serve any choice, but a finished project only needs one)
 - A brief description of each invoke task: `fetch`, each run step, `run`, `run-smoke`, `verify`, `clean`, `clean_source`. The task list must match `invoke --list` exactly — `invoke verify` checks this, and will fail the project otherwise.
 - `invoke run --force` as the way to rebuild after editing something, since caching is by output existence
+- Any dependency file mentioned that was deleted in Step 2 (e.g. `requirements.txt` for a uv/conda project) — remove the reference along with the file
 - A note pointing to `source_data/CONTENT.md` and `output_data/CONTENT.md` for data asset details — do not duplicate their content inline
 
 **CLAUDE.md** guides future Claude sessions in this project. Update it to reflect:
 - Project title and purpose in the Overview section (replace the generic template description)
+- The `## Setup` block: prune to the one package manager chosen in Step 2, same as README.md
 - Any project-specific conventions: naming scheme, chunk concept, analysis structure
+- Any dependency file mentioned that was deleted in Step 2
 - Keep all generic architecture and workflow guidance intact — do not remove or shorten existing sections
 
 ---

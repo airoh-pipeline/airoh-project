@@ -89,13 +89,13 @@ invoke fetch --papers-source /data/papers.tsv --atlas-source /data/atlas.nii.gz
 A per-asset `source:` key in `invoke.yaml` sets the default source for that
 asset without any command-line flag.
 
-**Datalad datasets need `datalad.get_data`, not `fetch_data --source`.**
+**Datalad datasets need `airoh.datalad`, not `fetch_data --source`.**
 `--source` symlinks or copies a plain file/folder; it does not run `datalad
 get`. A symlinked datalad dataset resolves only content that is already present
 (un-fetched files are broken symlinks), and `--copy` raises on those un-fetched
-files. Use `get_data` from `airoh.datalad` with a `datasets:` entry in
-`invoke.yaml` for a datalad dataset, and `ensure_submodule` (below) for a plain
-git submodule.
+files. Use `install_dataset`/`get_data` from `airoh.datalad` (see below) with a
+`datasets:` entry in `invoke.yaml` for a datalad dataset, and `ensure_submodule`
+(below) for a plain git submodule.
 
 ## download_data(c, name)
 
@@ -122,6 +122,99 @@ from airoh.acquisition import ensure_submodule
 
 ensure_submodule(c, "source_data/my-dataset")
 ```
+
+## airoh.datalad — datalad-backed retrieval
+
+Requires the `datalad` CLI (`pip install airoh[datalad]`). Import always
+succeeds without it on PATH — only calling a task raises, with a hint to
+install the extra. Every retrieval function is **tolerant by default**: a
+file on a credentialed remote a given environment cannot reach warns and is
+skipped rather than aborting the whole fetch. Pass `strict=True` only where
+that must fail loudly instead — typically `run-smoke`.
+
+**invoke.yaml entry** (either shape is accepted):
+```yaml
+datasets:
+  cneuromod: source_data/cneuromod.all          # plain path string, or:
+  cneuromod:
+    output_dir: source_data/cneuromod.all
+    url: https://github.com/courtois-neuromod/cneuromod.all.git
+    # source: /data/cneuromod.all                # symlink an existing checkout
+```
+
+**Invoke tasks** (thin wrappers around the plain functions below, looked up by
+`name` under `datasets:`):
+
+```python
+from airoh.datalad import install_dataset, get_data, update_dataset
+
+@task(help={"source": "Existing checkout to symlink instead of cloning."})
+def fetch_cneuromod(c, source=None):
+    install_dataset(c, "cneuromod", source=source)   # symlink or `datalad clone` — no content yet
+    get_data(c, "cneuromod")                          # retrieve content, tolerant by default
+
+@task
+def update_cneuromod(c):
+    update_dataset(c, "cneuromod")                    # advance the pin, no content pulled
+```
+
+```bash
+invoke fetch-cneuromod                         # clone (or symlink via invoke.yaml `source:`) + get
+invoke fetch-cneuromod --source /data/cneuromod.all
+invoke get-data --name cneuromod --path sub-01 --strict   # narrow + fail loudly (e.g. in run-smoke)
+```
+
+**Plain functions**, for a project that composes its own retrieval logic
+(e.g. a custom prefetch step) rather than going through the `datasets:`-keyed
+tasks above:
+
+- `ensure_dataset(dest, url=None, source=None)` — make a checkout available:
+  no-op if `dest` exists, else symlink from `source`, else `datalad clone url
+  dest` (tree only, no content).
+- `datalad_get(paths, dataset_root, recursive=False, get_content=True, strict=False)`
+  — `datalad get` for `paths` (relative to `dataset_root`), retrying once over
+  HTTPS on failure.
+- `install_subdataset(path, dataset_root, strict=False)` / `update_subdataset(path,
+  dataset_root, strict=False)` — install (or refresh the pin of) a subdataset
+  nested inside another subdataset. Plain `git submodule update --init` cannot
+  reach a nested subdataset; `datalad get -n` can, in one call.
+- `load_known_failures(cache_dir)` / `save_known_failures(cache_dir, failures)`
+  — persist the set of paths that failed to retrieve last time, so a repeat
+  fetch can skip retrying permanently-inaccessible content instead of paying
+  its connection-timeout cost again on every run.
+- `prefetch_pattern(dataset_root, pattern, subdir="", skip_set=(), match=None)`
+  — glob `dataset_root/subdir` for `pattern`, `datalad get` whatever's missing
+  and not in `skip_set`, and return `(already_present, newly_fetched, skipped,
+  new_failures, resolved)` so the caller can update its failure cache. The
+  generic core of "fetch every small file a `run-*` step reads, up front" —
+  compose it per marker/glob in a project-specific `fetch` task rather than
+  writing the glob-skip-get-reclassify loop by hand:
+  ```python
+  from airoh.datalad import load_known_failures, prefetch_pattern, save_known_failures
+
+  @task
+  def fetch_mriqc_metadata(c):
+      source_dir = Path(c.config.get("source_data_dir"))
+      cache_dir = source_dir
+      failures = load_known_failures(cache_dir)
+      present, fetched, skipped, new_failures, resolved = prefetch_pattern(
+          source_dir, "*_bold.json", subdir="derivatives/mriqc", skip_set=failures)
+      save_known_failures(cache_dir, (failures - resolved) | new_failures)
+      print(f"{present} already had, {fetched} newly fetched, {skipped} skipped")
+  ```
+
+**Three gotchas:**
+- **Nested subdatasets.** A derivative folder is often a subdataset inside
+  another subdataset — reach it with `install_subdataset` (`datalad get -n`),
+  not plain `git submodule`.
+- **Tolerant by default, strict only where it must fail loudly.** Leave
+  `strict=False` (the default) in `fetch`; pass `strict=True` only in
+  `run-smoke`, where a silently-empty result would otherwise look like success.
+- **`git-annex` version.** A dataset in annex v10 format is refused outright by
+  an older `git-annex`, and the failure looks like "no content anywhere" rather
+  than a clear error. Pin a recent `git-annex` as a declared project dependency
+  (the `git-annex` PyPI package bundles a binary) rather than relying on
+  whatever is on a collaborator's system.
 
 ## clean_folder(c, name, pattern=None)
 
@@ -228,6 +321,12 @@ files:
   dataset_name:
     url: https://...
     output_file: source_data/filename.ext
+
+datasets:               # only for real datalad datasets — see airoh.datalad above
+  dataset_name:
+    output_dir: source_data/dataset_name
+    url: https://...
+    # source: /path/to/existing/checkout
 ```
 
 ---
@@ -263,9 +362,13 @@ Adapt the "chunk" concept (subjects, files, conditions, etc.) and the output exi
 ## run / run-smoke pattern
 
 ```python
-@task(pre=[fetch, process_subjects, run_notebooks])
-def run(c):
+@task(help={"force": "Delete every computed output first, then run from scratch."})
+def run(c, force=False):
     """Full pipeline."""
+    if force:
+        clean(c)
+    process_subjects(c)
+    run_notebooks(c)
     print("Pipeline complete.")
 
 @task
@@ -276,4 +379,9 @@ def run_smoke(c):
     run_notebooks(c)
 ```
 
-`run_smoke` calls tasks directly (not via `pre=`) so it can pass `smoke=True`.
+Both call their steps directly in the body, **not** via `pre=`: a `pre=` chain
+runs before the body and has already finished by the time `run` sees `--force`
+or `run_smoke` would need `smoke=True`, so passing either through would arrive
+too late. `pre=` is fine only on a task that is purely a command-line entry
+point and never called as a plain function — never on `run`, `clean`, or
+anything another task calls programmatically.
