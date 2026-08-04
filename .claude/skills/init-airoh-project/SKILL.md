@@ -115,6 +115,9 @@ Remove the demo code that ships with the template:
 - In `tasks.py`: delete the `run_simulation` task, remove it from `run_notebooks`'s `pre=` list, and remove its call from the bodies of `run` and `run-smoke` (steps are called directly in those bodies, not via `pre=` — see CLAUDE.md's `pre=` warning)
 - Delete `analysis/simulation.py`; if `analysis/` is now empty (only `__init__.py`), keep it — the user will populate it
 - In `invoke.yaml` under `files:`: delete the `papers:` entry (the demo download)
+- The template also ships a worked example of the **Inkscape montage pattern** (`airoh.figures` — see the API reference). Ask the user whether this project assembles a multi-panel figure by hand in Inkscape:
+  - **No** (the common case): delete `output_data/figure_montage.svg`, the `figures:` block in `invoke.yaml`, and the `run_figure_layout`/`compose_figure`/`clean_figure` tasks in `tasks.py` — including their calls in the bodies of `run`, `run-smoke` and `clean`, and `run_figure_layout` in `run_notebooks`'s `pre=`. Also drop the `montage_dpi` helper and the `FIGURE_MONTAGE_DPI` export from `run_notebooks`. Keep `figures_dir` and `clean_figures`: those are the plain notebook-output convention, not part of the montage pattern.
+  - **Yes**: keep the tasks and the `figures:` block, but replace the demo — the user authors their own montage SVG under `output_data/`, and the entry under `figures:` is renamed to match it.
 - If a fresh project still has `.datalad/` (a pre-fix instantiation inherited the template's own datalad dataset identity), remove it: `git rm -r .datalad` and drop any `annex.*`/`datalad` lines from `.gitattributes`
 - Overwrite `source_data/CONTENT.md` with a minimal placeholder:
   ```
@@ -129,7 +132,7 @@ Remove the demo code that ships with the template:
   _TODO: document outputs after run tasks are set up._
   ```
 
-After cleanup, `tasks.py` should still contain every permanent task — `fetch`, `run`, `run-smoke`, `verify`, `clean`, `clean-figures` — plus a `fetch-{name}` per remaining asset; only the demo-specific `run_simulation`/`clean_simulation` and the `papers` fetch task are gone (or reduced to stubs) until Steps 4–6 fill them back in.
+After cleanup, `tasks.py` should still contain every permanent task — `fetch`, `run`, `run-smoke`, `verify`, `clean`, `clean-figures` — plus a `fetch-{name}` per remaining asset, and `run-figure-layout`/`compose-figure`/`clean-figure` if the project kept the montage pattern. Only the demo-specific `run_simulation`/`clean_simulation` and the `papers` fetch task are gone (or reduced to stubs) until Steps 4–6 fill them back in.
 
 ---
 

@@ -12,19 +12,19 @@ resolution-markers = [
 
 [[package]]
 name = "airoh"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "invoke" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/11/331cfd192e063445a0179b27c841a155c8692f9d1cddadf3984764366501/airoh-0.4.0.tar.gz", hash = "sha256:d06fb91cd2a5ec847aea8ee1b9ff8211e7f296f593317900626bb045e62d74c0", size = 41039, upload-time = "2026-08-03T13:08:19.158Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/94/b8651b7efe7d6cca691b31b63c950c65ad0b8a06b0b869c23378221e719a/airoh-0.5.0.tar.gz", hash = "sha256:0d5827048d4b271681f43d47b8f60eb1462cb80e2c71bab4b1e724c4fb5c9d86", size = 47984, upload-time = "2026-08-04T13:02:43.467Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/2f/726acec84ada7a4959433f4ebb46011b365ef682541ec7242847c0eb76cd/airoh-0.4.0-py3-none-any.whl", hash = "sha256:6a7212037afd31050fd8cd5c14eb4061cac0d813a4be1225764e0b09071bd8bd", size = 31888, upload-time = "2026-08-03T13:08:18.108Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/85/dfab7e52494ce2a7a3bee8d8ba7b14c65a6dbb9df7fae1df3062c2b3a30a/airoh-0.5.0-py3-none-any.whl", hash = "sha256:6132e7f15603213a4513b7a4652837e8595ecc011ce671f03c7ce1de008e1d5a", size = 36946, upload-time = "2026-08-04T13:02:41.965Z" },
 ]
 
 [[package]]
 name = "airoh-mini"
-version = "0.1.0"
+version = "0.3.0"
 source = { virtual = "." }
 dependencies = [
     { name = "airoh" },
@@ -38,7 +38,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "airoh", specifier = ">=0.4.0" },
+    { name = "airoh", specifier = ">=0.5.0" },
     { name = "invoke" },
     { name = "jupyter", specifier = ">=1.0" },
     { name = "matplotlib", specifier = ">=3.5" },

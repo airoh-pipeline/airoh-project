@@ -38,22 +38,38 @@ def fetch(c, papers_source=None, copy=False):
 # --------------------------------------------------------------------------- #
 # Analysis steps
 # --------------------------------------------------------------------------- #
-@task
-def run_simulation(c):
+@task(help={"seed": "Seed for the random generator (default: 0)."})
+def run_simulation(c, seed=None):
     """
     Run a small simulation.
+
+    Seeded, so a rerun reproduces the same numbers and the same figures —
+    pass --seed to draw a different sample.
 
     Skipped when its output already exists — every run step caches that way, so
     a repeated `invoke run` costs nothing. Use `invoke clean-simulation` (or
     `invoke run --force`) to redo it.
     """
-    from analysis.simulation import simulation
+    from analysis.simulation import DEFAULT_SEED, simulation
 
     output_dir = Path(c.config.get("output_data_dir"))
     if (output_dir / "simulation_output.csv").is_file():
         print("🫧 Skipping simulation (output exists)")
         return
-    simulation(output_dir)
+    simulation(output_dir, seed=DEFAULT_SEED if seed is None else int(seed))
+
+def montage_dpi(c):
+    """
+    The DPI the montage is composed at, from `figures:` in invoke.yaml.
+
+    This template has a single montage, so the first entry's `dpi` is the
+    answer; a project with several would need to decide which one a given
+    notebook's panels belong to. Defaults to 300, matching
+    `airoh.figures.compose_figure`.
+    """
+    for entry in (c.config.get("figures") or {}).values():
+        return entry.get("dpi", 300)
+    return 300
 
 @task
 def run_figure_layout(c):
@@ -78,12 +94,21 @@ def run_notebooks(c):
     along with the figures dir it lives in. (`run` calls both explicitly, in
     the same order; this `pre=` only covers invoking `run-notebooks` on its
     own.)
+
+    Exports the montage's configured DPI as FIGURE_MONTAGE_DPI so notebooks
+    save at it rather than hardcoding 300 — panel *pixels* must equal
+    figsize × dpi for placement to stay 1:1, so the resolution has to come
+    from the same config the montage is composed with.
     """
+    import os
+
     from airoh.utils import ensure_dir_exist
     from airoh.utils import run_notebooks as airoh_run_notebooks
 
     notebooks_dir = Path(c.config.get("notebooks_dir"))
     figures_base = Path(c.config.get("figures_dir")).resolve()
+
+    os.environ["FIGURE_MONTAGE_DPI"] = str(montage_dpi(c))
 
     ensure_dir_exist(c, "output_data_dir")
     airoh_run_notebooks(c, notebooks_dir, figures_base,
