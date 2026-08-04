@@ -247,6 +247,57 @@ def run_notebooks(c):
 
 The `keys` list controls which `invoke.yaml` paths are passed to notebooks as environment variables (`SOURCE_DATA_DIR`, `OUTPUT_DATA_DIR`).
 
+## airoh.figures — the Inkscape montage pattern
+
+Only relevant when a project assembles a **multi-panel figure by hand in
+Inkscape** from panels that matplotlib renders. Skip this whole section
+otherwise, and delete the `figures:` block from `invoke.yaml` (`invoke verify`
+reports unused keys).
+
+The problem it solves: placing a matplotlib PNG into a hand-authored layout
+scales it, which stretches its text, so the point sizes the author chose stop
+being the point sizes that land on the page. The contract that fixes it — **the
+montage SVG is the single source of truth for layout**. It links each panel by
+relative path (resolved from its own directory, which is why the SVG lives under
+`output_data/` despite being a pipeline *source*), and the box it places a panel
+in is that panel's true on-page size.
+
+```python
+# tasks.py
+from airoh.figures import clean_figure, compose_figure, figure_layout
+```
+
+- **`figure_layout(c, name=None)`** — parse every montage in `figures:` and write
+  `{panel_path: [width_mm, height_mm]}` to `figures_dir/panel_sizes.json`. Wrap
+  it as `run-figure-layout`. It must **always re-run, never skip on existence**:
+  it is cheap, and a box resized in Inkscape has to take effect on the very next
+  `invoke run`. This is the one deliberate exception to existence-based caching.
+- **`panel_size(name, default)`** — called *in the notebook*, returns the panel's
+  size in **inches** for `figsize=`. `name` is the panel's path relative to
+  `figures_dir` (e.g. `figure_simulation/scatter.png`). A panel the montage does
+  not place keeps `default`, so notebooks still run standalone.
+- **`compose_figure(c, name=None)`** — render each montage to its `output` via the
+  Inkscape CLI (png/pdf/svg/eps by extension). Inkscape is an **optional system
+  binary**: a missing one warns and returns, so it never fails `invoke run`.
+- **`clean_figure(c, name=None)`** — remove the composed output. Never the SVG —
+  that is hand-authored source.
+
+Three rules that must survive into the project, or the 1:1 guarantee quietly breaks:
+
+1. In the notebook, **never** `bbox_inches="tight"` — it resizes the canvas after
+   the fact. Use `layout="constrained"` to reclaim margins inside the fixed canvas.
+2. Save at the montage's DPI, and **read it from config** rather than hardcoding:
+   saved pixels must equal `figsize × dpi`. Export it from the `run-notebooks`
+   task (`os.environ["FIGURE_MONTAGE_DPI"] = ...`) and read it in the notebook.
+3. Resizing a box only fully lands after the panel **re-renders** — and panels are
+   notebook outputs, so they obey existence-based caching. `panel_sizes.json` and
+   the montage refresh every run regardless, so a panel whose notebook did not
+   re-run gets stretched into the new box. After an Inkscape resize:
+   `invoke clean-figures && invoke run`.
+
+`clean-figures` must remove the whole `figures_dir` tree, since it holds both the
+notebook "already ran" sentinels and `panel_sizes.json`.
+
 ## verify(c, skip=None, strict=False)
 
 Runs a flat list of consistency checks between the project's code, config, data
@@ -316,6 +367,7 @@ ensure_dir_exist(c, "output_data_dir")
 notebooks_dir: notebooks
 source_data_dir: source_data
 output_data_dir: output_data
+figures_dir: output_data/figures   # notebooks write into figures_dir/<stem>/
 
 files:
   dataset_name:
@@ -327,6 +379,12 @@ datasets:               # only for real datalad datasets — see airoh.datalad a
     output_dir: source_data/dataset_name
     url: https://...
     # source: /path/to/existing/checkout
+
+figures:                # only for hand-authored Inkscape montages — delete otherwise
+  montage_name:
+    svg: output_data/montage_name.svg     # hand-authored, a pipeline SOURCE
+    output: output_data/montage_name.png
+    dpi: 300
 ```
 
 ---

@@ -140,26 +140,30 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 - **Smoke test.** `invoke run-smoke` does a fast minimal pass to verify the pipeline end-to-end.
 - **Checked documentation.** `invoke verify` compares the project against its own docs, so drift is caught mechanically instead of by memory.
 - **Recorded provenance.** `fetch` and `run` write `MANIFEST.json` and `PROVENANCE.json` — what the inputs actually were, and what produced the outputs.
+- **Hand-authored montage, single source of truth for layout.** `output_data/figure_montage.svg` places each notebook panel by relative path; `run-figure-layout` reads those boxes into `panel_sizes.json` so notebooks render every panel at exactly the size it will be placed at, and `compose-figure` renders the montage with Inkscape (optional — skipped with a warning if not installed). See `CLAUDE.md`, "Figures: the Inkscape montage pattern".
 
 ---
 
 ## 🧰 Task Overview
 
-| Task             | Description                                              |
-| ---------------- | -------------------------------------------------------- |
-| `fetch`          | Gets all source data; routes a per-asset `--{name}-source` to each `fetch-{name}` |
-| `fetch-{name}`   | Gets one asset: downloads from `invoke.yaml`, or symlinks/copies existing data via `--source` |
-| `run`            | Runs the full pipeline (all `run-{name}` steps in order); `--force` cleans first |
-| `run-{name}`     | Runs one analysis step; skips if outputs already exist   |
-| `run-simulation` | The demo analysis step shipped with this template        |
-| `run-notebooks`  | Executes notebooks and saves figures to `output_data/`   |
-| `run-smoke`      | Fast end-to-end pass to check the pipeline is wired correctly |
-| `verify`         | Checks that code, config, data and docs still agree      |
-| `clean`          | Removes all generated outputs                            |
-| `clean-{name}`   | Removes outputs of one specific step                     |
-| `clean-figures`  | Removes figures and the per-notebook "already ran" markers |
-| `clean-source`   | Removes all source data assets; routes to each `clean-{name}` |
-| `clean-papers`   | Removes the 'papers' source asset                        |
+| Task                | Description                                              |
+| ------------------- | -------------------------------------------------------- |
+| `fetch`             | Gets all source data; routes a per-asset `--{name}-source` to each `fetch-{name}` |
+| `fetch-{name}`      | Gets one asset: downloads from `invoke.yaml`, or symlinks/copies existing data via `--source` |
+| `run`               | Runs the full pipeline (all `run-{name}` steps in order); `--force` cleans first |
+| `run-{name}`        | Runs one analysis step; skips if outputs already exist   |
+| `run-simulation`    | The demo analysis step shipped with this template        |
+| `run-figure-layout` | Writes the montage's panel geometry to `output_data/figures/panel_sizes.json`; always re-runs |
+| `run-notebooks`     | Executes notebooks and saves figures to `output_data/figures/` |
+| `compose-figure`    | Renders `figure_montage.svg` to PNG with Inkscape (optional binary) |
+| `run-smoke`         | Fast end-to-end pass to check the pipeline is wired correctly |
+| `verify`            | Checks that code, config, data and docs still agree      |
+| `clean`             | Removes all generated outputs                            |
+| `clean-{name}`      | Removes outputs of one specific step                     |
+| `clean-figures`     | Removes the figures dir (panels, notebook sentinels, panel_sizes.json) |
+| `clean-figure`      | Removes the composed montage PNG (never the hand-authored SVG) |
+| `clean-source`      | Removes all source data assets; routes to each `clean-{name}` |
+| `clean-papers`      | Removes the 'papers' source asset                        |
 
 Use `invoke --list` or `invoke --help <task>` for descriptions and usage.
 
