@@ -3,7 +3,8 @@
 Once the pipeline is run, this folder will contain the following:
 
 - `simulation_output.csv` — simulated data table with random values, written by
-  `invoke run-simulation`.
+  `invoke run-simulation`. Seeded, and **tracked in git**: the `airoh-paper`
+  demo article reads it from a clone of this repository that is never run.
 - `figures/figure_simulation/scatter.png` — a plot of the simulated data.
 - `figures/figure_simulation/histogram.png` — a histogram of the simulated
   data's values.
