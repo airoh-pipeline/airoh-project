@@ -188,6 +188,50 @@ and hides the fact that a result was produced from data that arrived halfway
 through. If a step finds its input missing, it should say so and point at
 `invoke fetch` — not fix it silently.
 
+### Outputs too large for git: output datasets
+
+When a step produces more than git should hold (recordings, videos, model
+outputs), keep it in a datalad dataset of its own, registered as a subdataset
+under `output_data/`. The project then names the exact commit of every result
+and carries none of the data; it stays a plain git repository. This needs
+`airoh>=0.9` with the `datalad` extra. Declare each dataset under
+`output_datasets:` in `invoke.yaml`:
+
+```yaml
+output_datasets:
+  pilot02:
+    path: output_data/pilot02
+    cfg_proc: text2git                    # optional: text files in git, the rest annexed
+    sibling:
+      name: elm
+      url: ssh://elm/data/store/pilot02   # or ria+ssh://elm/data/ria for a RIA store
+```
+
+and import the tasks of `airoh.datalad` in `tasks.py`:
+
+- `create-output-dataset --name` creates the dataset, registers it in the
+  project and creates its sibling. Safe to repeat. It commits the registration
+  in the project.
+- `save-output-dataset --name -m` saves the dataset, then records its new
+  commit in the project, in a commit that touches nothing else. A `run-{name}`
+  step that writes into the dataset should end with it.
+- `push-output-dataset --name` sends the dataset and its files to the sibling.
+  **Never run it without the author's explicit yes**: it publishes data.
+- `get-output-dataset --name [--content]` restores the dataset in a fresh
+  clone of the project.
+
+Three things to keep in mind:
+
+- **One dataset per unit that is run, saved and shared together** (an
+  experiment, a release), not one per file type.
+- **The small tables and figures an article reads stay tracked in the project
+  itself**, as before. A paper hub clones a component with plain `git clone`,
+  without its subdatasets, and its CI cannot reach a sibling on a lab server.
+- **The sibling's address is written in `.gitmodules`**, which is public when
+  the project is. Use an address that gives nothing away.
+
+Encrypted siblings are not supported yet.
+
 ### Sensitive and restricted data
 
 Never commit identifiable data, credentials, or anything under a data-use
@@ -230,7 +274,8 @@ not in play, which is most of the time during day-to-day analysis.
 `invoke verify` checks that the code, config, data and documentation still agree.
 It runs a flat list of independent checks — task list versus README, dependency
 files against each other, paths named in the docs, each data folder against its
-`CONTENT.md`, config keys, tracked file sizes, provenance freshness, the linter —
+`CONTENT.md`, config keys, tracked file sizes, provenance freshness, output datasets saved
+and pushed, the linter —
 and exits non-zero if any of them fails. Configure it under `verify:` in
 `invoke.yaml`.
 
