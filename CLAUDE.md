@@ -214,7 +214,8 @@ output_datasets:
 
 In a url, `{name}` is the dataset's name and `${VAR}` is read from the
 environment when a task needs the address. Then import the tasks of
-`airoh.datalad` in `tasks.py`:
+`airoh.datalad` in `tasks.py`, and list them in README.md (`invoke verify` accepts
+imported tasks there from airoh 0.9.2):
 
 - `create-output-dataset --name` creates the dataset, registers it in the
   project and creates a sibling on each of its remotes. Safe to repeat. It
@@ -222,13 +223,16 @@ environment when a task needs the address. Then import the tasks of
 - `save-output-dataset --name -m` saves the dataset, then records its new
   commit in the project, in a commit that touches nothing else. A `run-{name}`
   step that writes into the dataset should end with it.
+  With `--path` (airoh 0.9.2), only that folder of the dataset is saved: use it when
+  several processes write into one dataset, one folder each, so that a save never
+  commits another's half-written files.
 - `push-output-dataset --name [--remote]` sends the dataset and its files to
   its remotes, or to one. **Never run it without the author's explicit yes**:
   it publishes data.
 - `get-output-dataset --name [--content]` restores the dataset in a fresh
   clone of the project, from the first remote that answers.
 
-Four things to keep in mind:
+Five things to keep in mind:
 
 - **One dataset per unit that is run, saved and shared together** (an
   experiment, a release), not one per file type.
@@ -242,6 +246,9 @@ Four things to keep in mind:
   fill a variable's value into a tracked file, a commit message or an issue.
   Document the names of the variables, not their values, in
   `output_data/CONTENT.md`: whoever restores the dataset must set them.
+- **A saved file is a link to a read-only file.** A step that adds to a file it saved
+  earlier (a log, after a resume) must first replace the link by a copy, and must stop
+  when the content is not on the machine rather than start the file again.
 - **Keys and ssh options never go in a url.** They belong in `~/.ssh/config`.
 
 Encrypted remotes are not supported yet.
