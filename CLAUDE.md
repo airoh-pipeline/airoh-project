@@ -194,43 +194,57 @@ When a step produces more than git should hold (recordings, videos, model
 outputs), keep it in a datalad dataset of its own, registered as a subdataset
 under `output_data/`. The project then names the exact commit of every result
 and carries none of the data; it stays a plain git repository. This needs
-`airoh>=0.9` with the `datalad` extra. Declare each dataset under
-`output_datasets:` in `invoke.yaml`:
+`airoh>=0.9` with the `datalad` extra. Declare the remotes once, under
+`remotes:` in `invoke.yaml`, and each dataset under `output_datasets:` with
+the remotes it uses:
 
 ```yaml
+remotes:
+  elm:
+    url: ${LAB_STORE}/{name}              # a plain repository per dataset
+  archive:
+    url: ria+ssh://${ARCHIVE_HOST}/data/ria   # one RIA store for every dataset
+
 output_datasets:
   pilot02:
     path: output_data/pilot02
     cfg_proc: text2git                    # optional: text files in git, the rest annexed
-    sibling:
-      name: elm
-      url: ssh://elm/data/store/pilot02   # or ria+ssh://elm/data/ria for a RIA store
+    remotes: [elm, archive]
 ```
 
-and import the tasks of `airoh.datalad` in `tasks.py`:
+In a url, `{name}` is the dataset's name and `${VAR}` is read from the
+environment when a task needs the address. Then import the tasks of
+`airoh.datalad` in `tasks.py`:
 
 - `create-output-dataset --name` creates the dataset, registers it in the
-  project and creates its sibling. Safe to repeat. It commits the registration
-  in the project.
+  project and creates a sibling on each of its remotes. Safe to repeat. It
+  commits the registration in the project.
 - `save-output-dataset --name -m` saves the dataset, then records its new
   commit in the project, in a commit that touches nothing else. A `run-{name}`
   step that writes into the dataset should end with it.
-- `push-output-dataset --name` sends the dataset and its files to the sibling.
-  **Never run it without the author's explicit yes**: it publishes data.
+- `push-output-dataset --name [--remote]` sends the dataset and its files to
+  its remotes, or to one. **Never run it without the author's explicit yes**:
+  it publishes data.
 - `get-output-dataset --name [--content]` restores the dataset in a fresh
-  clone of the project.
+  clone of the project, from the first remote that answers.
 
-Three things to keep in mind:
+Four things to keep in mind:
 
 - **One dataset per unit that is run, saved and shared together** (an
   experiment, a release), not one per file type.
 - **The small tables and figures an article reads stay tracked in the project
   itself**, as before. A paper hub clones a component with plain `git clone`,
-  without its subdatasets, and its CI cannot reach a sibling on a lab server.
-- **The sibling's address is written in `.gitmodules`**, which is public when
-  the project is. Use an address that gives nothing away.
+  without its subdatasets, and its CI cannot reach a remote on a lab server.
+- **An address that should not be public goes in an environment variable.** A
+  url written in full is recorded in `.gitmodules` (a fresh clone then finds
+  the dataset by itself), and `invoke.yaml` is public when the project is. A
+  url with a `${VAR}` is never written to `.gitmodules` or to a commit. Never
+  fill a variable's value into a tracked file, a commit message or an issue.
+  Document the names of the variables, not their values, in
+  `output_data/CONTENT.md`: whoever restores the dataset must set them.
+- **Keys and ssh options never go in a url.** They belong in `~/.ssh/config`.
 
-Encrypted siblings are not supported yet.
+Encrypted remotes are not supported yet.
 
 ### Sensitive and restricted data
 
