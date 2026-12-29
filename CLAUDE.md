@@ -188,6 +188,64 @@ and hides the fact that a result was produced from data that arrived halfway
 through. If a step finds its input missing, it should say so and point at
 `invoke fetch` — not fix it silently.
 
+### Outputs too large for git: output datasets
+
+When a step produces more than git should hold (recordings, videos, model
+outputs), keep it in a datalad dataset of its own, registered as a subdataset
+under `output_data/`. The project then names the exact commit of every result
+and carries none of the data; it stays a plain git repository. This needs
+`airoh>=0.9` with the `datalad` extra. Declare the remotes once, under
+`remotes:` in `invoke.yaml`, and each dataset under `output_datasets:` with
+the remotes it uses:
+
+```yaml
+remotes:
+  elm:
+    url: ${LAB_STORE}/{name}              # a plain repository per dataset
+  archive:
+    url: ria+ssh://${ARCHIVE_HOST}/data/ria   # one RIA store for every dataset
+
+output_datasets:
+  pilot02:
+    path: output_data/pilot02
+    cfg_proc: text2git                    # optional: text files in git, the rest annexed
+    remotes: [elm, archive]
+```
+
+In a url, `{name}` is the dataset's name and `${VAR}` is read from the
+environment when a task needs the address. Then import the tasks of
+`airoh.datalad` in `tasks.py`:
+
+- `create-output-dataset --name` creates the dataset, registers it in the
+  project and creates a sibling on each of its remotes. Safe to repeat. It
+  commits the registration in the project.
+- `save-output-dataset --name -m` saves the dataset, then records its new
+  commit in the project, in a commit that touches nothing else. A `run-{name}`
+  step that writes into the dataset should end with it.
+- `push-output-dataset --name [--remote]` sends the dataset and its files to
+  its remotes, or to one. **Never run it without the author's explicit yes**:
+  it publishes data.
+- `get-output-dataset --name [--content]` restores the dataset in a fresh
+  clone of the project, from the first remote that answers.
+
+Four things to keep in mind:
+
+- **One dataset per unit that is run, saved and shared together** (an
+  experiment, a release), not one per file type.
+- **The small tables and figures an article reads stay tracked in the project
+  itself**, as before. A paper hub clones a component with plain `git clone`,
+  without its subdatasets, and its CI cannot reach a remote on a lab server.
+- **An address that should not be public goes in an environment variable.** A
+  url written in full is recorded in `.gitmodules` (a fresh clone then finds
+  the dataset by itself), and `invoke.yaml` is public when the project is. A
+  url with a `${VAR}` is never written to `.gitmodules` or to a commit. Never
+  fill a variable's value into a tracked file, a commit message or an issue.
+  Document the names of the variables, not their values, in
+  `output_data/CONTENT.md`: whoever restores the dataset must set them.
+- **Keys and ssh options never go in a url.** They belong in `~/.ssh/config`.
+
+Encrypted remotes are not supported yet.
+
 ### Sensitive and restricted data
 
 Never commit identifiable data, credentials, or anything under a data-use
@@ -230,7 +288,8 @@ not in play, which is most of the time during day-to-day analysis.
 `invoke verify` checks that the code, config, data and documentation still agree.
 It runs a flat list of independent checks — task list versus README, dependency
 files against each other, paths named in the docs, each data folder against its
-`CONTENT.md`, config keys, tracked file sizes, provenance freshness, the linter —
+`CONTENT.md`, config keys, tracked file sizes, provenance freshness, output datasets saved
+and pushed, the linter —
 and exits non-zero if any of them fails. Configure it under `verify:` in
 `invoke.yaml`.
 

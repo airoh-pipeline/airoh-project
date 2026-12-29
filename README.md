@@ -139,6 +139,7 @@ Airoh projects follow a few conventions that keep analyses fast, reproducible, a
 - **Mirrored clean tasks.** Every `run-{name}` has a matching `clean-{name}` that removes only its outputs. The top-level `clean` calls them all.
 - **Smoke test.** `invoke run-smoke` does a fast minimal pass to verify the pipeline end-to-end.
 - **Checked documentation.** `invoke verify` compares the project against its own docs, so drift is caught mechanically instead of by memory.
+- **Large outputs as datasets of their own.** What is too big for git goes in a datalad dataset under `output_data/`, declared under `output_datasets:` in `invoke.yaml` and pushed to the `remotes:` you declare there (an address can be read from an environment variable instead of being written down); the project records its commit. See `CLAUDE.md`, "Outputs too large for git: output datasets".
 - **Recorded provenance.** `fetch` and `run` write `MANIFEST.json` and `PROVENANCE.json` — what the inputs actually were, and what produced the outputs.
 - **Hand-authored montage, single source of truth for layout.** `output_data/figure_montage.svg` places each notebook panel by relative path; `run-figure-layout` reads those boxes into `panel_sizes.json` so notebooks render every panel at exactly the size it will be placed at, and `compose-figure` renders the montage with Inkscape (optional — skipped with a warning if not installed). See `CLAUDE.md`, "Figures: the Inkscape montage pattern".
 
